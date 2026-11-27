@@ -1,0 +1,27 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { appStatus, errorMessage } from '#lib/api.ts';
+
+  let error = $state('');
+
+  onMount(async () => {
+    try {
+      const status = await appStatus();
+      await goto(status.needsSetup ? '/setup' : '/login', { replace: true });
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  });
+</script>
+
+<main class="flex h-screen items-center justify-center p-6">
+  {#if error}
+    <div class="max-w-lg rounded-lg border border-red-300 bg-red-50 p-6 text-red-800" role="alert">
+      <h1 class="mb-2 text-lg font-semibold">MotoStock ne peut pas démarrer</h1>
+      <p>{error}</p>
+    </div>
+  {:else}
+    <p class="text-slate-500">Chargement…</p>
+  {/if}
+</main>

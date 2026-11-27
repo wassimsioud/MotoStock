@@ -1,0 +1,110 @@
+# MotoStock
+
+Logiciel de bureau Windows, hors ligne, pour la gestion d'un magasin de pièces détachées de motos.
+Le cahier des charges complet est dans [SPEC.md](SPEC.md).
+
+Technologies : Tauri 2 (Rust), SvelteKit + TypeScript + Tailwind CSS, SQLite (mode WAL).
+
+## Avancement
+
+Le développement suit l'ordre de la section 16.4 du cahier des charges.
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Projet Tauri, base SQLite, migration 001, assistant de premier lancement | Fait |
+| 2 | Connexion, profils, comptes, permissions | À faire |
+| 3 | Taux de TVA et réglages | À faire |
+| 4 | Catalogue de pièces, recherche, import CSV | À faire |
+| 5 | Fournisseurs et achats | À faire |
+| 6 | Ventes, remises, retours, facture PDF et ticket | À faire |
+| 7 | Mouvements de stock, ajustements, inventaire, alertes | À faire |
+| 8 | Rapports, exports | À faire |
+| 9 | Sauvegardes, restauration, vérification d'intégrité | À faire |
+| 10 | Installateur Windows | À faire |
+
+## Emplacement des données
+
+- Base de données : `C:\ProgramData\MotoStock\stock.db`
+- Copies de sécurité : `C:\ProgramData\MotoStock\Backups\`
+
+Ce dossier est créé au premier lancement, en dehors du dossier d'installation : les données
+restent sur le PC après la désinstallation et sont réutilisées à la réinstallation.
+À sa création, le dossier est ouvert en lecture et écriture au groupe Windows « Utilisateurs ».
+
+Il n'existe **aucune table clients**. Le seul texte libre lié à une vente est `sales.buyer_label`.
+
+## Prérequis pour développer
+
+- Windows 10 ou 11 (64 bits)
+- [Node.js](https://nodejs.org/) 20 ou plus récent
+- [Rust](https://rustup.rs/) (toolchain `stable-x86_64-pc-windows-msvc`)
+- Build Tools pour Visual Studio avec « Développement Desktop en C++ » **et le SDK Windows**
+- WebView2 (déjà présent sur Windows 11)
+
+## Commandes
+
+```powershell
+npm install               # dépendances de l'interface
+npm run tauri dev         # lancer l'application en développement
+npm run check             # vérification TypeScript / Svelte
+cd src-tauri; cargo test  # tests Rust
+npm run tauri build       # produire l'installateur (src-tauri\target\release\bundle\nsis\)
+```
+
+## Structure
+
+```text
+src/                      Interface SvelteKit (français)
+  lib/api.ts              Appels aux commandes Rust (seul accès aux données)
+  routes/                 setup (assistant de premier lancement), login, ...
+src-tauri/
+  src/main.rs
+  src/db/                 Connexion, migrations/001_init.sql
+  src/auth/               Hachage Argon2 (session et permissions : étape 2)
+  src/commands/           Commandes Tauri
+  tauri.conf.json
+```
+
+## Base de données et migrations
+
+- Le schéma initial est `src-tauri/src/db/migrations/001_init.sql` (section 15 du cahier des charges).
+- La version du schéma est stockée dans la table `schema_version`.
+- Au démarrage, les migrations en attente sont appliquées automatiquement, chacune dans une
+  transaction. Avant de migrer une base existante, une copie est écrite dans
+  `Backups\stock-avant-migration-v<N>-<date>.db`.
+- Pour faire évoluer le schéma : ajouter un fichier `00N_*.sql` et une ligne dans
+  `MIGRATIONS` (`src-tauri/src/db/migrations.rs`). Ne jamais modifier une migration déjà livrée.
+
+## Restauration
+
+La restauration depuis l'application arrive à l'étape 9. En attendant, pour restaurer à la main :
+fermer MotoStock, puis remplacer `C:\ProgramData\MotoStock\stock.db` par la copie voulue
+(supprimer aussi `stock.db-wal` et `stock.db-shm` s'ils existent).
+
+## Choix faits sur les points ambigus
+
+Conformément à la section 16.6, l'option la plus simple a été retenue à chaque fois.
+
+1. **Montants en entiers.** Les prix et totaux sont stockés en `INTEGER`, dans la plus petite
+   unité de la devise (centimes ou millimes), comme le demande la fin de la section 15.
+   Les colonnes `REAL` du schéma de référence qui contiennent un montant sont donc des `INTEGER` ;
+   les pourcentages restent des `REAL`.
+2. **PRAGMA hors du fichier de migration.** `journal_mode = WAL` et `foreign_keys = ON` sont
+   appliqués à chaque ouverture de connexion et non dans `001_init.sql`, car SQLite refuse de
+   changer de mode de journal dans une transaction.
+3. **Migrations.** Un petit moteur maison s'appuie sur la table `schema_version` exigée par le
+   cahier des charges, plutôt que `rusqlite_migration` qui utilise `PRAGMA user_version`.
+4. **Profils de départ.** Propriétaire, Vendeur et Magasinier sont insérés par la migration 001,
+   une seule fois : un profil supprimé par le propriétaire n'est jamais recréé.
+5. **Profil Propriétaire.** Il possède toutes les permissions par définition (`is_system = 1`),
+   sans ligne dans `profile_permissions`. Une permission ajoutée plus tard lui est donc acquise
+   automatiquement.
+6. **Règles de saisie du compte.** Identifiant de 3 à 50 caractères, mot de passe d'au moins
+   8 caractères. Le cahier des charges ne fixe pas de règle.
+7. **Premier lancement.** L'assistant s'affiche tant qu'aucun compte n'existe. Les commandes
+   `app_status` et `setup_owner` sont les seules utilisables sans session ; `setup_owner` est
+   refusée dès qu'un compte existe.
+8. **SvelteKit.** L'interface utilise SvelteKit en mode application statique (sans serveur),
+   ce qui donne directement la structure `src/routes` et `src/lib` demandée. Avec SvelteKit 3,
+   l'alias de `src/lib` s'écrit `#lib`.
+9. **Icône.** L'icône actuelle (lettre M sur fond bleu) est provisoire.
