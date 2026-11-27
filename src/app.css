@@ -9,3 +9,53 @@ body {
   @apply bg-slate-100 text-slate-900 antialiased;
   font-family: 'Segoe UI', system-ui, sans-serif;
 }
+
+@layer components {
+  .label {
+    @apply block text-sm font-medium text-slate-700;
+  }
+
+  .input {
+    @apply mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500;
+  }
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:ring-2 focus:ring-blue-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply border-blue-600 bg-blue-600 text-white hover:bg-blue-700;
+  }
+
+  .btn-danger {
+    @apply border-red-600 bg-red-600 text-white hover:bg-red-700;
+  }
+
+  .alert-error {
+    @apply rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800;
+  }
+
+  .alert-success {
+    @apply rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800;
+  }
+
+  .card {
+    @apply rounded-xl bg-white shadow-sm ring-1 ring-slate-200;
+  }
+
+  .table {
+    @apply w-full text-left text-sm;
+  }
+
+  .table th {
+    @apply border-b border-slate-200 bg-slate-50 px-4 py-2 font-semibold text-slate-600;
+  }
+
+  .table td {
+    @apply border-b border-slate-100 px-4 py-2 align-middle;
+  }
+
+  .badge {
+    @apply inline-block rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+}

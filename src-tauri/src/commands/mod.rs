@@ -1,3 +1,12 @@
 //! Commandes Tauri appelées par l'interface. Tout l'accès aux données passe ici.
+//!
+//! Règle : chaque commande vérifie la session et la permission requise avant
+//! d'agir (`auth::session::authorize`). Les seules exceptions sont celles qui
+//! précèdent forcément la connexion : `app_status`, `setup_owner`, `login`,
+//! `logout` et `current_session`.
 
+pub mod activity;
+pub mod auth;
+pub mod profiles;
 pub mod setup;
+pub mod users;

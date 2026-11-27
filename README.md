@@ -12,7 +12,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Projet Tauri, base SQLite, migration 001, assistant de premier lancement | Fait |
-| 2 | Connexion, profils, comptes, permissions | À faire |
+| 2 | Connexion, profils, comptes, permissions | Fait |
 | 3 | Taux de TVA et réglages | À faire |
 | 4 | Catalogue de pièces, recherche, import CSV | À faire |
 | 5 | Fournisseurs et achats | À faire |
@@ -56,11 +56,12 @@ npm run tauri build       # produire l'installateur (src-tauri\target\release\bu
 ```text
 src/                      Interface SvelteKit (français)
   lib/api.ts              Appels aux commandes Rust (seul accès aux données)
-  routes/                 setup (assistant de premier lancement), login, ...
+  lib/stores/session.ts   Utilisateur connecté et permissions (affichage seulement)
+  routes/                 setup, login, (app)/dashboard, (app)/settings/{users,profiles,activity}
 src-tauri/
   src/main.rs
   src/db/                 Connexion, migrations/001_init.sql
-  src/auth/               Hachage Argon2 (session et permissions : étape 2)
+  src/auth/               Hachage Argon2, session, catalogue et vérification des permissions
   src/commands/           Commandes Tauri
   tauri.conf.json
 ```
@@ -108,3 +109,20 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
    ce qui donne directement la structure `src/routes` et `src/lib` demandée. Avec SvelteKit 3,
    l'alias de `src/lib` s'écrit `#lib`.
 9. **Icône.** L'icône actuelle (lettre M sur fond bleu) est provisoire.
+10. **Permissions réservées au Propriétaire.** `users.manage` et `profiles.manage` ne peuvent être
+    données à aucun autre profil (lecture de « de façon fixe », section 13.3). `settings.vat` peut
+    être déléguée. Conséquence : seul un Propriétaire gère les comptes et les profils.
+11. **Verrouillage.** Après 5 échecs de connexion consécutifs, le compte est verrouillé 15 minutes
+    (le cahier des charges dit « temporaire » sans durée). Le propriétaire peut le lever en
+    réinitialisant le mot de passe.
+12. **Identifiants.** La casse est ignorée à la connexion et pour l'unicité (« Patron » = « patron »).
+13. **Session.** Elle vit en mémoire côté Rust (un seul utilisateur connecté à la fois sur le poste)
+    et disparaît à la fermeture de l'application. À chaque commande, le compte, son profil et ses
+    permissions sont relus dans la base : un changement s'applique à l'action suivante.
+14. **Désactiver ou supprimer un profil.** La désactivation exige de réaffecter les comptes
+    *actifs* ; la suppression exige de réaffecter *tous* les comptes du profil, y compris
+    désactivés, car chaque compte doit garder un profil.
+15. **Journal d'activité.** Sa consultation demande `users.manage` (aucune permission dédiée dans
+    la section 13.3). Le filtre par profil porte sur le profil actuel de l'utilisateur.
+16. **Changement de son propre mot de passe.** Non prévu par le cahier des charges : seul un
+    Propriétaire réinitialise les mots de passe (y compris le sien).

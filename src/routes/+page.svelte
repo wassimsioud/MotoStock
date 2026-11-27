@@ -1,14 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { appStatus, errorMessage } from '#lib/api.ts';
+  import { appStatus, currentSession, errorMessage } from '#lib/api.ts';
 
   let error = $state('');
 
+  // Aiguillage au démarrage : assistant, connexion ou application.
   onMount(async () => {
     try {
       const status = await appStatus();
-      await goto(status.needsSetup ? '/setup' : '/login', { replace: true });
+      if (status.needsSetup) {
+        await goto('/setup', { replace: true });
+        return;
+      }
+      const user = await currentSession();
+      await goto(user ? '/dashboard' : '/login', { replace: true });
     } catch (e) {
       error = errorMessage(e);
     }

@@ -8,13 +8,11 @@ use rusqlite::{Connection, TransactionBehavior};
 use serde::Serialize;
 use tauri::State;
 
-use crate::auth::password;
+use super::activity;
+use crate::auth::{self, password};
 use crate::db::migrations;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
-
-pub const MIN_USERNAME_LENGTH: usize = 3;
-pub const MAX_USERNAME_LENGTH: usize = 50;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,13 +48,7 @@ pub fn needs_setup(conn: &Connection) -> AppResult<bool> {
 /// Crée le compte Propriétaire. Refusé si un compte existe déjà.
 /// Renvoie l'identifiant du nouvel utilisateur.
 pub fn create_owner(conn: &mut Connection, username: &str, password: &str) -> AppResult<i64> {
-    let username = username.trim();
-    let length = username.chars().count();
-    if !(MIN_USERNAME_LENGTH..=MAX_USERNAME_LENGTH).contains(&length) {
-        return Err(AppError::Validation(format!(
-            "L'identifiant doit contenir entre {MIN_USERNAME_LENGTH} et {MAX_USERNAME_LENGTH} caractères."
-        )));
-    }
+    let username = auth::validate_username(username)?;
     password::validate_password(password)?;
 
     // Refus rapide avant le hachage (volontairement coûteux) ; la vérification
@@ -82,9 +74,11 @@ pub fn create_owner(conn: &mut Connection, username: &str, password: &str) -> Ap
         rusqlite::params![username, hash, owner_profile_id],
     )?;
     let user_id = tx.last_insert_rowid();
-    tx.execute(
-        "INSERT INTO activity_log (user_id, action, details) VALUES (?1, 'setup.owner_created', ?2)",
-        rusqlite::params![user_id, format!("Création du compte Propriétaire « {username} »")],
+    activity::record(
+        &tx,
+        Some(user_id),
+        "setup.owner_created",
+        &format!("Création du compte Propriétaire « {username} »"),
     )?;
     tx.commit()?;
     Ok(user_id)

@@ -1,20 +1,65 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { appStatus, errorMessage, login } from '#lib/api.ts';
+  import { session } from '#lib/stores/session.ts';
 
   const justCreated = $derived(page.url.searchParams.get('created') === '1');
+
+  let username = $state('');
+  let password = $state('');
+  let error = $state('');
+  let busy = $state(false);
+
+  onMount(async () => {
+    try {
+      if ((await appStatus()).needsSetup) await goto('/setup', { replace: true });
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  });
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    error = '';
+    busy = true;
+    try {
+      session.set(await login(username, password));
+      await goto('/dashboard', { replace: true });
+    } catch (e) {
+      error = errorMessage(e);
+      password = '';
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
-<!-- Étape 1 : simple écran d'attente. La connexion est réalisée à l'étape 2. -->
 <main class="flex min-h-screen items-center justify-center p-6">
-  <div class="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-lg">
-    <h1 class="text-2xl font-bold">MotoStock</h1>
+  <form class="w-full max-w-sm rounded-xl bg-white p-8 shadow-lg" onsubmit={submit}>
+    <h1 class="text-center text-2xl font-bold">MotoStock</h1>
+    <p class="mt-1 text-center text-sm text-slate-500">Connexion</p>
+
     {#if justCreated}
-      <p class="mt-4 rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">
-        Le compte Propriétaire a été créé.
+      <p class="alert-success mt-4">
+        Le compte Propriétaire a été créé. Connectez-vous pour commencer.
       </p>
     {/if}
-    <p class="mt-4 text-sm text-slate-600">
-      Un compte Propriétaire existe déjà. L'écran de connexion sera disponible à l'étape 2.
-    </p>
-  </div>
+
+    <label class="label mt-6" for="username">Identifiant</label>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input id="username" class="input" type="text" autocomplete="off" autofocus required bind:value={username} />
+
+    <label class="label mt-4" for="password">Mot de passe</label>
+    <input id="password" class="input" type="password" autocomplete="off" required bind:value={password} />
+
+    {#if error}
+      <p class="alert-error mt-4" role="alert">{error}</p>
+    {/if}
+
+    <button class="btn btn-primary mt-6 w-full py-2" type="submit" disabled={busy}>
+      {busy ? 'Connexion…' : 'Se connecter'}
+    </button>
+  </form>
 </main>
