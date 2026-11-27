@@ -32,6 +32,7 @@
   const links = $derived(
     [
       { href: '/dashboard', label: 'Tableau de bord', show: true },
+      { href: '/settings/vat', label: 'TVA et réglages', show: can($session, 'settings.vat') },
       { href: '/settings/users', label: 'Utilisateurs', show: can($session, 'users.manage') },
       { href: '/settings/profiles', label: 'Profils et permissions', show: can($session, 'profiles.manage') },
       { href: '/settings/activity', label: "Journal d'activité", show: can($session, 'users.manage') }

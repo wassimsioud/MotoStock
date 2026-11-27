@@ -137,3 +137,54 @@ export function formatDate(utc: string): string {
     ? utc
     : date.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 }
+
+// --- Réglages et TVA --------------------------------------------------------
+
+export interface Settings {
+  /** Faux pour un magasin non assujetti : aucune TVA sur les factures. */
+  vatEnabled: boolean;
+  /** Les prix saisis sont HT ou TTC. */
+  priceMode: 'HT' | 'TTC';
+  currencySymbol: string;
+  /** Décimales de la devise : 2 ou 3. */
+  currencyDecimals: number;
+}
+
+export const getSettings = () => invoke<Settings>('get_settings');
+
+export const updateSettings = (settings: Settings) =>
+  invoke<Settings>('update_settings', { settings });
+
+export interface VatRate {
+  id: number;
+  name: string;
+  ratePercent: number;
+  isDefault: boolean;
+  active: boolean;
+  /** Nombre de pièces rattachées à ce taux. */
+  partCount: number;
+}
+
+export interface VatRateInput {
+  name: string;
+  ratePercent: number;
+}
+
+export const listVatRates = () => invoke<VatRate[]>('list_vat_rates');
+
+export const createVatRate = (input: VatRateInput) => invoke<number>('create_vat_rate', { input });
+
+export const updateVatRate = (id: number, input: VatRateInput, applyToParts: boolean) =>
+  invoke<number>('update_vat_rate', { id, input, applyToParts });
+
+export const setDefaultVatRate = (id: number) => invoke<void>('set_default_vat_rate', { id });
+
+export const setVatRateActive = (id: number, active: boolean) =>
+  invoke<void>('set_vat_rate_active', { id, active });
+
+export const deleteVatRate = (id: number) => invoke<void>('delete_vat_rate', { id });
+
+/** Affiche un pourcentage à la française : 19 %, 5,5 %. */
+export function formatPercent(value: number): string {
+  return `${value.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %`;
+}

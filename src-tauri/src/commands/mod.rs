@@ -8,5 +8,7 @@
 pub mod activity;
 pub mod auth;
 pub mod profiles;
+pub mod settings;
 pub mod setup;
 pub mod users;
+pub mod vat;

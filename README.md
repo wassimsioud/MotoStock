@@ -13,7 +13,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 |---|---|---|
 | 1 | Projet Tauri, base SQLite, migration 001, assistant de premier lancement | Fait |
 | 2 | Connexion, profils, comptes, permissions | Fait |
-| 3 | Taux de TVA et réglages | À faire |
+| 3 | Taux de TVA et réglages | Fait |
 | 4 | Catalogue de pièces, recherche, import CSV | À faire |
 | 5 | Fournisseurs et achats | À faire |
 | 6 | Ventes, remises, retours, facture PDF et ticket | À faire |
@@ -62,7 +62,8 @@ src-tauri/
   src/main.rs
   src/db/                 Connexion, migrations/001_init.sql
   src/auth/               Hachage Argon2, session, catalogue et vérification des permissions
-  src/commands/           Commandes Tauri
+  src/commands/           Commandes Tauri (setup, auth, users, profiles, activity, vat, settings)
+  src/services/vat.rs     Calcul HT / TVA / TTC
   tauri.conf.json
 ```
 
@@ -126,3 +127,24 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     la section 13.3). Le filtre par profil porte sur le profil actuel de l'utilisateur.
 16. **Changement de son propre mot de passe.** Non prévu par le cahier des charges : seul un
     Propriétaire réinitialise les mots de passe (y compris le sien).
+17. **Modifier le pourcentage d'un taux utilisé par des pièces.** Un récapitulatif indique le
+    nombre de pièces touchées avant confirmation. Si « Appliquer ce changement aux pièces » est
+    coché, le taux est modifié sur place et ces pièces passent au nouveau pourcentage. Sinon,
+    l'ancien taux est conservé tel quel pour ces pièces et un nouveau taux est créé à côté.
+    Dans les deux cas, les factures passées gardent le taux copié au moment de la vente.
+18. **Suppression d'un taux.** « Jamais été utilisé » est vérifié par « aucune pièce n'y est
+    rattachée ». Le taux par défaut ne peut être ni désactivé ni supprimé tant qu'un autre taux
+    existe : il faut d'abord choisir un autre taux par défaut. Le premier taux créé devient le
+    taux par défaut.
+19. **Valeurs de départ des réglages.** Tant que le propriétaire n'a rien réglé : TVA activée,
+    prix saisis TTC, devise « DT » à 3 décimales. Tout est modifiable dans Paramètres > TVA et
+    réglages. Aucun taux de TVA n'existe au départ : le propriétaire crée les siens.
+20. **Décimales de la devise.** Les montants étant stockés en entiers dans la plus petite unité,
+    le nombre de décimales ne peut plus être changé dès qu'une pièce, une vente ou un achat existe.
+21. **Changement HT / TTC.** Les prix déjà saisis ne sont pas recalculés : ils sont relus dans le
+    nouveau sens. L'écran affiche un avertissement.
+22. **Arrondi.** Au plus proche, le demi étant arrondi vers le haut, sur chaque ligne puis somme.
+    La remise est arrondie de la même façon avant le calcul de la TVA.
+23. **Permissions des réglages.** Lire les réglages demande seulement d'être connecté (ils
+    servent à afficher les prix) ; les modifier, ainsi que tout l'écran des taux, demande
+    `settings.vat`. Les informations du magasin (`settings.store`) viendront avec les factures.

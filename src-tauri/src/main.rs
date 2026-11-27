@@ -5,6 +5,7 @@ mod auth;
 mod commands;
 mod db;
 mod error;
+mod services;
 mod state;
 #[cfg(test)]
 mod test_support;
@@ -33,6 +34,14 @@ fn main() {
             commands::users::set_user_active,
             commands::users::reset_user_password,
             commands::activity::list_activity,
+            commands::settings::get_settings,
+            commands::settings::update_settings,
+            commands::vat::list_vat_rates,
+            commands::vat::create_vat_rate,
+            commands::vat::update_vat_rate,
+            commands::vat::set_default_vat_rate,
+            commands::vat::set_vat_rate_active,
+            commands::vat::delete_vat_rate,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de MotoStock");
