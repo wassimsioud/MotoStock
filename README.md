@@ -20,7 +20,24 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | Fait |
 | 8 | Rapports, exports | Fait |
 | 9 | Sauvegardes, restauration, vérification d'intégrité | Fait |
-| 10 | Installateur Windows | À faire |
+| 10 | Installateur Windows | Fait |
+
+## Documents
+
+- [Guide d'installation](docs/guide-installation.md)
+- [Manuel utilisateur](docs/manuel-utilisateur.md)
+- [Exemple de catalogue à importer](docs/exemple-catalogue.csv) (jeu de données de test)
+- [Cahier des charges](SPEC.md)
+
+## Installateur
+
+`npm run tauri build` produit `src-tauri\target\release\bundle\nsis\MotoStock_1.0.0_x64-setup.exe`
+(environ 3 Mo). L'installation se fait pour l'utilisateur Windows courant, sans droits
+d'administrateur. Le désinstalleur ne touche jamais à `C:\ProgramData\MotoStock`.
+
+Test fait sur Windows 11 : installation, lancement, désinstallation, réinstallation, lancement.
+Les fichiers de données sont restés identiques (empreintes SHA-256) et aucune base n'a été
+créée dans le dossier d'installation. Le même test reste à faire à la main sur Windows 10.
 
 ## Emplacement des données
 
@@ -57,13 +74,19 @@ npm run tauri build       # produire l'installateur (src-tauri\target\release\bu
 src/                      Interface SvelteKit (français)
   lib/api.ts              Appels aux commandes Rust (seul accès aux données)
   lib/stores/session.ts   Utilisateur connecté et permissions (affichage seulement)
-  routes/                 setup, login, (app)/dashboard, (app)/settings/{users,profiles,activity}
+  lib/api/                Appels par domaine (catalogue, achats, ventes, stock, rapports, sauvegardes)
+  lib/components/         Modal, PartPicker, Pager, StockBadge, ExportButtons
+  routes/                 setup, login, recovery, (app)/{dashboard,sales,parts,stock,purchases,
+                          suppliers,reports,settings/…}
 src-tauri/
   src/main.rs
   src/db/                 Connexion, migrations/001_init.sql
   src/auth/               Hachage Argon2, session, catalogue et vérification des permissions
-  src/commands/           Commandes Tauri (setup, auth, users, profiles, activity, vat, settings)
-  src/services/vat.rs     Calcul HT / TVA / TTC
+  src/db/backup.rs        Sauvegardes, intégrité, restauration
+  src/commands/           Commandes Tauri : setup, auth, users, profiles, activity, vat, settings,
+                          store, catalog, parts, import, suppliers, purchases, sales, stock,
+                          reports, backup
+  src/services/           Calcul TVA, montants, PDF, facture, export CSV/Excel/PDF
   tauri.conf.json
 ```
 
@@ -257,3 +280,16 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     commandes sont refusées dès que la base fonctionne.
 57. **Cache SQLite.** 32 Mo de cache par connexion, pour que la recherche sur un gros catalogue
     ne dépende pas du disque.
+
+58. **Installateur.** NSIS en français, installation par utilisateur Windows (pas de droits
+    d'administrateur). Les données restant dans `C:\ProgramData\MotoStock`, plusieurs utilisateurs
+    Windows du même poste partagent la même base s'ils installent chacun le programme.
+59. **Désinstallation.** Le désinstalleur de Tauri ne connaît pas `C:\ProgramData\MotoStock` : il
+    ne le supprime pas et ne propose pas de le faire. Pour effacer les données, il faut supprimer
+    ce dossier à la main.
+60. **WebView2.** S'il manque sur un Windows 10, l'installateur le télécharge (seul moment où
+    Internet peut être nécessaire). L'embarquer ferait dépasser la limite de 15 Mo.
+61. **Mémoire.** Le programme lui-même utilise environ 30 à 40 Mo. Les processus WebView2
+    (moteur d'affichage fourni par Windows) en utilisent davantage : la cible de 150 Mo du cahier
+    des charges n'est tenue que pour le programme seul.
+62. **Manuel.** Le manuel et le guide d'installation sont livrés en Markdown, pas en PDF.

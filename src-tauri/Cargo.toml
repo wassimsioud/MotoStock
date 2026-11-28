@@ -1,6 +1,6 @@
 [package]
 name = "motostock"
-version = "0.1.0"
+version = "1.0.0"
 description = "MotoStock - gestion de stock pour magasin de pièces de moto"
 edition = "2021"
 
