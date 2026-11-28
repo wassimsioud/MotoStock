@@ -15,7 +15,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 2 | Connexion, profils, comptes, permissions | Fait |
 | 3 | Taux de TVA et réglages | Fait |
 | 4 | Catalogue de pièces, recherche, import CSV | Fait |
-| 5 | Fournisseurs et achats | À faire |
+| 5 | Fournisseurs et achats | Fait |
 | 6 | Ventes, remises, retours, facture PDF et ticket | À faire |
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | À faire |
 | 8 | Rapports, exports | À faire |
@@ -170,3 +170,13 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     le taux par défaut s'applique. Un exemple est fourni : `docs/exemple-catalogue.csv`.
 30. **Recherche.** Chaque mot saisi doit se retrouver dans la référence, la désignation, la
     marque, les modèles compatibles ou le code-barres. Résultats par pages de 50.
+
+31. **Annulation d'un achat.** Le schéma de référence n'ayant pas d'état pour les achats, la
+    migration 002 ajoute `purchases.status` (`valid` ou `cancelled`). L'annulation est réservée
+    au profil Propriétaire, retire le stock reçu par un mouvement négatif de type `purchase`, est
+    écrite dans le journal, et est refusée si une partie du stock a déjà été vendue (le stock ne
+    devient jamais négatif). Les prix d'achat mis à jour par l'achat ne sont pas rétablis.
+32. **Achats.** Les prix d'achat sont hors taxes. La date du bon d'achat est une date sans heure,
+    pas dans le futur. `suppliers.manage` gère les fournisseurs ; `purchases.manage` crée les
+    achats ; chacune des deux permet de consulter fournisseurs et historique des achats.
+33. **Fournisseurs.** Un fournisseur se désactive (il garde son historique) mais ne se supprime pas.

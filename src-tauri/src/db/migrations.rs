@@ -17,7 +17,10 @@ pub type Migration = (i64, &'static str);
 /// Liste ordonnée des migrations. Pour faire évoluer le schéma, ajouter une
 /// ligne ici et un fichier `migrations/00N_*.sql` ; ne jamais modifier une
 /// migration déjà livrée.
-pub const MIGRATIONS: &[Migration] = &[(1, include_str!("migrations/001_init.sql"))];
+pub const MIGRATIONS: &[Migration] = &[
+    (1, include_str!("migrations/001_init.sql")),
+    (2, include_str!("migrations/002_purchase_status.sql")),
+];
 
 /// Version du schéma de la base ouverte (0 si la base est vide).
 pub fn current_version(conn: &Connection) -> AppResult<i64> {
@@ -97,6 +100,10 @@ mod tests {
         conn
     }
 
+    fn latest() -> i64 {
+        MIGRATIONS.last().unwrap().0
+    }
+
     fn table_names(conn: &Connection) -> Vec<String> {
         let mut stmt = conn
             .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -115,7 +122,7 @@ mod tests {
         let mut conn = memory_db();
         run(&mut conn, tmp.path()).unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 1);
+        assert_eq!(current_version(&conn).unwrap(), latest());
         assert_eq!(
             table_names(&conn),
             vec![
@@ -224,7 +231,7 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM profiles", [], |r| r.get(0))
             .unwrap();
         assert_eq!(profiles, 3);
-        assert_eq!(current_version(&conn).unwrap(), 1);
+        assert_eq!(current_version(&conn).unwrap(), latest());
     }
 
     /// Test de migration (section 16.5) : une base v1 contenant des données est
@@ -236,24 +243,27 @@ mod tests {
         let backups = tmp.path().join("Backups");
 
         let mut conn = Connection::open(&db_path).unwrap();
+        // Une base telle que la version 1 du logiciel l'a créée, avec des données.
+        run_with(&mut conn, &backups, &MIGRATIONS[..1]).unwrap();
+        assert_eq!(current_version(&conn).unwrap(), 1);
+        conn.execute_batch(
+            "INSERT INTO brands (name) VALUES ('Yamaha');
+             INSERT INTO users (username, password_hash, profile_id) VALUES ('patron', 'x', 1);
+             INSERT INTO suppliers (name) VALUES ('Moto Pièces');
+             INSERT INTO purchases (supplier_id, date, total, user_id) VALUES (1, '2026-11-01T00:00:00Z', 5000, 1);",
+        )
+        .unwrap();
+
+        // Mise à jour du logiciel : toutes les migrations suivantes s'appliquent.
         run(&mut conn, &backups).unwrap();
-        conn.execute("INSERT INTO brands (name) VALUES ('Yamaha')", [])
-            .unwrap();
 
-        let next: &[Migration] = &[
-            MIGRATIONS[0],
-            (2, "ALTER TABLE brands ADD COLUMN country TEXT;"),
-        ];
-        run_with(&mut conn, &backups, next).unwrap();
-
-        assert_eq!(current_version(&conn).unwrap(), 2);
-        let (name, country): (String, Option<String>) = conn
-            .query_row("SELECT name, country FROM brands", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
+        assert_eq!(current_version(&conn).unwrap(), latest());
+        let (total, status): (i64, String) = conn
+            .query_row("SELECT total, status FROM purchases", [], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap();
-        assert_eq!(name, "Yamaha");
-        assert_eq!(country, None);
+        assert_eq!((total, status.as_str()), (5000, "valid"));
+        let users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).unwrap();
+        assert_eq!(users, 1);
 
         // La copie de sécurité contient la base telle qu'elle était en v1.
         let copies: Vec<_> = std::fs::read_dir(&backups)
@@ -275,12 +285,10 @@ mod tests {
         let mut conn = memory_db();
         run(&mut conn, tmp.path()).unwrap();
 
-        let broken: &[Migration] = &[
-            MIGRATIONS[0],
-            (2, "CREATE TABLE demo (id INTEGER); CREATE TABLE profiles (id INTEGER);"),
-        ];
-        assert!(run_with(&mut conn, tmp.path(), broken).is_err());
-        assert_eq!(current_version(&conn).unwrap(), 1);
+        let mut broken = MIGRATIONS.to_vec();
+        broken.push((latest() + 1, "CREATE TABLE demo (id INTEGER); CREATE TABLE profiles (id INTEGER);"));
+        assert!(run_with(&mut conn, tmp.path(), &broken).is_err());
+        assert_eq!(current_version(&conn).unwrap(), latest());
         assert!(!table_names(&conn).contains(&"demo".to_string()));
     }
 

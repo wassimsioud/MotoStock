@@ -54,6 +54,14 @@ fn main() {
             commands::parts::update_part,
             commands::parts::set_part_active,
             commands::import::import_parts,
+            commands::suppliers::list_suppliers,
+            commands::suppliers::create_supplier,
+            commands::suppliers::update_supplier,
+            commands::suppliers::set_supplier_active,
+            commands::purchases::create_purchase,
+            commands::purchases::list_purchases,
+            commands::purchases::get_purchase,
+            commands::purchases::cancel_purchase,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de MotoStock");

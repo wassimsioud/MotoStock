@@ -41,7 +41,9 @@
       title: '',
       links: [
         { href: '/dashboard', label: 'Tableau de bord', any: [] },
-        { href: '/parts', label: 'Catalogue', any: ['parts.view'] }
+        { href: '/parts', label: 'Catalogue', any: ['parts.view'] },
+        { href: '/purchases', label: 'Achats', any: ['purchases.manage', 'suppliers.manage'] },
+        { href: '/suppliers', label: 'Fournisseurs', any: ['suppliers.manage', 'purchases.manage'] }
       ]
     },
     {
