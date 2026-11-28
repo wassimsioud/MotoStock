@@ -12,6 +12,7 @@ pub mod import;
 pub mod parts;
 pub mod profiles;
 pub mod purchases;
+pub mod reports;
 pub mod sales;
 pub mod settings;
 pub mod setup;

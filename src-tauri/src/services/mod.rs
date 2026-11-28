@@ -3,4 +3,5 @@
 pub mod invoice;
 pub mod money;
 pub mod pdf;
+pub mod table_export;
 pub mod vat;

@@ -18,10 +18,25 @@ pub fn validate_password(password: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Argon2id avec les paramètres recommandés par défaut (19 Mio de mémoire, 2 passes).
+#[cfg(not(test))]
+fn hasher() -> Argon2<'static> {
+    Argon2::default()
+}
+
+/// Dans les tests seulement : même algorithme, coût minimal. Des dizaines de
+/// hachages à 19 Mio lancés en parallèle saturent la mémoire de la machine et
+/// faussent les tests de performance.
+#[cfg(test)]
+fn hasher() -> Argon2<'static> {
+    let params = argon2::Params::new(8, 1, 1, None).expect("paramètres Argon2 de test valides");
+    Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+}
+
 /// Renvoie le hachage Argon2id (format PHC, sel aléatoire inclus).
 pub fn hash_password(password: &str) -> AppResult<String> {
     let salt = SaltString::generate(&mut OsRng);
-    Argon2::default()
+    hasher()
         .hash_password(password.as_bytes(), &salt)
         .map(|hash| hash.to_string())
         .map_err(|e| AppError::Internal(format!("Impossible de hacher le mot de passe : {e}")))

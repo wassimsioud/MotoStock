@@ -18,7 +18,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 5 | Fournisseurs et achats | Fait |
 | 6 | Ventes, remises, retours, facture PDF et ticket | Fait |
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | Fait |
-| 8 | Rapports, exports | À faire |
+| 8 | Rapports, exports | Fait |
 | 9 | Sauvegardes, restauration, vérification d'intégrité | À faire |
 | 10 | Installateur Windows | À faire |
 
@@ -218,3 +218,21 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     `parts.view`, ventes du jour avec `reports.view`, valeur du stock avec `reports.financial`.
     La valeur du stock ne compte que les pièces actives en quantité positive.
 47. **Journal des mouvements.** Lisible avec `parts.view`, filtrable par pièce, type et période.
+
+48. **Chiffres des rapports.** Les ventes annulées sont exclues et les retours déduits : une ligne
+    partiellement retournée est comptée au prorata des pièces gardées, dans la période de la
+    vente d'origine. Les marges sont hors TVA et utilisent le prix d'achat copié au moment de la
+    vente. Les périodes sont des jours en heure locale ; la semaine commence le lundi.
+49. **Rapports et permissions.** `reports.view` donne les ventes par période, les pièces vendues
+    et les pièces dormantes ; `reports.financial` ajoute les colonnes de marge et de valeur. La
+    liste de réapprovisionnement est aussi visible avec `parts.view`.
+50. **Pièces dormantes.** Pièces actives en stock sans vente depuis N jours (90 par défaut),
+    jamais vendues en premier.
+51. **Réapprovisionnement.** Pièces actives au seuil minimum ou en dessous ; « à commander au
+    moins » est la quantité qui fait repasser le stock au-dessus du seuil.
+52. **Exports.** Avec `data.export`, chaque tableau de rapport s'exporte en CSV (point-virgule,
+    virgule décimale, lisible par Excel), en Excel (vrais nombres) et en PDF. Le fichier contient
+    exactement ce qui est affiché à l'écran.
+53. **Tests et Argon2.** Dans les tests seulement, Argon2id tourne avec un coût minimal pour ne
+    pas fausser les mesures de performance. L'application utilise les paramètres par défaut
+    (19 Mio de mémoire, 2 passes).

@@ -47,7 +47,8 @@
         { href: '/stock', label: 'Mouvements de stock', any: ['parts.view'] },
         { href: '/stock/inventory', label: 'Inventaire', any: ['stock.inventory'] },
         { href: '/purchases', label: 'Achats', any: ['purchases.manage', 'suppliers.manage'] },
-        { href: '/suppliers', label: 'Fournisseurs', any: ['suppliers.manage', 'purchases.manage'] }
+        { href: '/suppliers', label: 'Fournisseurs', any: ['suppliers.manage', 'purchases.manage'] },
+        { href: '/reports', label: 'Rapports', any: ['reports.view', 'parts.view'] }
       ]
     },
     {
