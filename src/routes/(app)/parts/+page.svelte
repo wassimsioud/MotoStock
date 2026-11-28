@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { page as route } from '$app/state';
   import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
   import { errorMessage, formatPercent } from '#lib/api.ts';
   import {
@@ -77,6 +78,8 @@
   }
 
   onMount(async () => {
+    const wanted = route.url.searchParams.get('stock');
+    if (wanted === 'low' || wanted === 'out' || wanted === 'normal') stockFilter = wanted;
     await loadLists();
     await load();
   });

@@ -15,6 +15,7 @@ pub mod purchases;
 pub mod sales;
 pub mod settings;
 pub mod setup;
+pub mod stock;
 pub mod store;
 pub mod suppliers;
 pub mod users;

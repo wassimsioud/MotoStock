@@ -17,7 +17,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 4 | Catalogue de pièces, recherche, import CSV | Fait |
 | 5 | Fournisseurs et achats | Fait |
 | 6 | Ventes, remises, retours, facture PDF et ticket | Fait |
-| 7 | Mouvements de stock, ajustements, inventaire, alertes | À faire |
+| 7 | Mouvements de stock, ajustements, inventaire, alertes | Fait |
 | 8 | Rapports, exports | À faire |
 | 9 | Sauvegardes, restauration, vérification d'intégrité | À faire |
 | 10 | Installateur Windows | À faire |
@@ -202,3 +202,19 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     ou si le magasin est assujetti ; sinon elle porte « TVA non applicable ».
 42. **Historique des ventes.** Visible avec l'une des permissions `sales.create`, `sales.return`,
     `sales.cancel` ou `reports.view`. Les prix d'achat n'y figurent jamais.
+
+43. **Ajustement manuel.** Avec `stock.adjust` : ajout ou retrait d'une quantité, motif
+    obligatoire, tracé dans les mouvements et le journal d'activité. C'est la seule opération qui
+    peut rendre un stock négatif.
+44. **Inventaire.** Avec `stock.inventory` : on compose une feuille (pièce par pièce, par
+    catégorie ou tout le catalogue), on saisit les quantités comptées, l'écran calcule les écarts,
+    et la validation corrige chaque écart par un mouvement `adjustment` dont le motif indique le
+    compté et l'attendu. La feuille n'est pas enregistrée tant qu'elle n'est pas validée
+    (pas de table d'inventaire dans le schéma).
+45. **Alertes de stock.** Le tableau de bord affiche les pièces en rupture et en stock faible,
+    avec un lien vers le catalogue filtré. La liste de réapprovisionnement détaillée est dans
+    les rapports.
+46. **Tableau de bord.** Chaque chiffre n'est renvoyé que si le profil y a droit : alertes avec
+    `parts.view`, ventes du jour avec `reports.view`, valeur du stock avec `reports.financial`.
+    La valeur du stock ne compte que les pièces actives en quantité positive.
+47. **Journal des mouvements.** Lisible avec `parts.view`, filtrable par pièce, type et période.

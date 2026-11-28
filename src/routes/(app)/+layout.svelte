@@ -44,6 +44,8 @@
         { href: '/sales/new', label: 'Nouvelle vente', any: ['sales.create'] },
         { href: '/sales', label: 'Historique des ventes', any: ['sales.create', 'sales.return', 'sales.cancel', 'reports.view'] },
         { href: '/parts', label: 'Catalogue', any: ['parts.view'] },
+        { href: '/stock', label: 'Mouvements de stock', any: ['parts.view'] },
+        { href: '/stock/inventory', label: 'Inventaire', any: ['stock.inventory'] },
         { href: '/purchases', label: 'Achats', any: ['purchases.manage', 'suppliers.manage'] },
         { href: '/suppliers', label: 'Fournisseurs', any: ['suppliers.manage', 'purchases.manage'] }
       ]
