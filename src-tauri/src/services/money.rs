@@ -40,7 +40,6 @@ pub fn parse_amount(text: &str, decimals: u32) -> Option<i64> {
     int_value.checked_mul(scale)?.checked_add(frac_value)
 }
 
-#[allow(dead_code)] // utilisé par les factures et les exports (étapes 6 et 8)
 /// Affiche un montant entier à la française : `12500` avec 3 décimales → « 12,500 ».
 pub fn format_amount(amount: i64, decimals: u32) -> String {
     let scale = 10_i64.pow(decimals);

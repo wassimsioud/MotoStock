@@ -20,6 +20,7 @@ pub type Migration = (i64, &'static str);
 pub const MIGRATIONS: &[Migration] = &[
     (1, include_str!("migrations/001_init.sql")),
     (2, include_str!("migrations/002_purchase_status.sql")),
+    (3, include_str!("migrations/003_sale_item_total.sql")),
 ];
 
 /// Version du schéma de la base ouverte (0 si la base est vide).

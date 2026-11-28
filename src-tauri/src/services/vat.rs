@@ -13,8 +13,6 @@
 //!  * l'arrondi est fait sur chaque ligne, puis les lignes sont additionnées ;
 //!  * TVA désactivée (magasin non assujetti) : aucune TVA, HT = TTC.
 
-#![allow(dead_code)] // le calcul des ventes est branché à l'étape 6
-
 use serde::{Deserialize, Serialize};
 
 /// Sens des prix saisis dans le logiciel.
@@ -76,7 +74,8 @@ pub struct LineTotals {
 }
 
 /// Une ligne du détail de TVA d'une facture.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VatSummary {
     pub rate_percent: f64,
     pub base_ht: i64,

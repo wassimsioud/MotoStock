@@ -41,6 +41,8 @@
       title: '',
       links: [
         { href: '/dashboard', label: 'Tableau de bord', any: [] },
+        { href: '/sales/new', label: 'Nouvelle vente', any: ['sales.create'] },
+        { href: '/sales', label: 'Historique des ventes', any: ['sales.create', 'sales.return', 'sales.cancel', 'reports.view'] },
         { href: '/parts', label: 'Catalogue', any: ['parts.view'] },
         { href: '/purchases', label: 'Achats', any: ['purchases.manage', 'suppliers.manage'] },
         { href: '/suppliers', label: 'Fournisseurs', any: ['suppliers.manage', 'purchases.manage'] }
@@ -49,6 +51,7 @@
     {
       title: 'Paramètres',
       links: [
+        { href: '/settings/store', label: 'Magasin et factures', any: ['settings.store'] },
         { href: '/settings/catalog', label: 'Catégories et marques', any: ['parts.edit'] },
         { href: '/settings/vat', label: 'TVA et réglages', any: ['settings.vat'] },
         { href: '/settings/users', label: 'Utilisateurs', any: ['users.manage'] },
@@ -66,6 +69,14 @@
       }))
       .filter((group) => group.links.length > 0)
   );
+
+  /** Lien du menu correspondant à la page affichée (le chemin le plus précis). */
+  const activeHref = $derived(
+    visibleMenu
+      .flatMap((group) => group.links.map((link) => link.href))
+      .filter((href) => page.url.pathname === href || page.url.pathname.startsWith(href + '/'))
+      .sort((a, b) => b.length - a.length)[0] ?? ''
+  );
 </script>
 
 {#if ready && $session}
@@ -82,7 +93,7 @@
           {#each group.links as link (link.href)}
             <a
               href={link.href}
-              class="mb-1 block rounded-md px-3 py-2 text-sm hover:bg-slate-800 {page.url.pathname.startsWith(link.href)
+              class="mb-1 block rounded-md px-3 py-2 text-sm hover:bg-slate-800 {link.href === activeHref
                 ? 'bg-slate-800 font-semibold text-white'
                 : ''}"
             >

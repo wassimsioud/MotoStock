@@ -8,7 +8,7 @@ use crate::{commands, db};
 pub const TEST_PASSWORD: &str = "moto-secret-42";
 
 pub struct TestDb {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     pub conn: Connection,
     /// Identifiant du compte Propriétaire « patron ».
     pub owner: i64,
@@ -19,7 +19,12 @@ impl TestDb {
         let dir = tempfile::tempdir().unwrap();
         let mut conn = db::open_in(dir.path()).unwrap();
         let owner = commands::setup::create_owner(&mut conn, "patron", TEST_PASSWORD).unwrap();
-        Self { _dir: dir, conn, owner }
+        Self { dir, conn, owner }
+    }
+
+    /// Dossier de la base de test.
+    pub fn dir(&self) -> &std::path::Path {
+        self.dir.path()
     }
 
     pub fn profile_id(&self, name: &str) -> i64 {

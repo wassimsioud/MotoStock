@@ -16,7 +16,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 3 | Taux de TVA et réglages | Fait |
 | 4 | Catalogue de pièces, recherche, import CSV | Fait |
 | 5 | Fournisseurs et achats | Fait |
-| 6 | Ventes, remises, retours, facture PDF et ticket | À faire |
+| 6 | Ventes, remises, retours, facture PDF et ticket | Fait |
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | À faire |
 | 8 | Rapports, exports | À faire |
 | 9 | Sauvegardes, restauration, vérification d'intégrité | À faire |
@@ -180,3 +180,25 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
     pas dans le futur. `suppliers.manage` gère les fournisseurs ; `purchases.manage` crée les
     achats ; chacune des deux permet de consulter fournisseurs et historique des achats.
 33. **Fournisseurs.** Un fournisseur se désactive (il garde son historique) mais ne se supprime pas.
+
+34. **Prix de vente.** Une vente utilise toujours le prix de la fiche ; le vendeur ne peut pas
+    saisir un autre prix. La seule réduction possible est la remise en pourcentage, appliquée à
+    toute la vente, dans la limite du profil.
+35. **Stock et ventes.** Une vente n'est jamais acceptée au-delà du stock disponible, quel que
+    soit le profil : le stock ne devient négatif que par un ajustement manuel avec motif.
+36. **Lignes de vente.** La migration 003 ajoute `sale_items.total_ht` (total hors taxes de la
+    ligne, remise déduite). `unit_price_ht` est le prix unitaire hors taxes avant remise.
+37. **Numéro de facture.** Préfixe et nombre de chiffres réglables (par défaut `FAC-000001`). Le
+    compteur avance dans la transaction de la vente : une vente refusée ne consomme pas de numéro.
+    Une vente annulée garde le sien.
+38. **Retours.** Un retour remet la pièce en stock (mouvement `return`) et est limité à la
+    quantité vendue. Il ne modifie pas la facture d'origine ; les rapports le déduisent.
+39. **Annulation d'une vente.** Avec `sales.cancel` : les pièces non encore retournées
+    reviennent en stock (mouvement `sale` positif), la vente passe à l'état `cancelled`.
+40. **Facture PDF et ticket.** « Enregistrer la facture en PDF » produit un fichier PDF A4 généré
+    par le logiciel (sans le logo). « Imprimer la facture » et « Imprimer le ticket » (80 mm)
+    passent par l'impression Windows, avec le logo sur la facture.
+41. **Détail de TVA.** Une facture affiche le détail par taux si elle a été émise avec de la TVA
+    ou si le magasin est assujetti ; sinon elle porte « TVA non applicable ».
+42. **Historique des ventes.** Visible avec l'une des permissions `sales.create`, `sales.return`,
+    `sales.cancel` ou `reports.view`. Les prix d'achat n'y figurent jamais.
