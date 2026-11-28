@@ -15,9 +15,17 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 argon2 = "0.5"
 # Active le générateur aléatoire du système (sel des mots de passe).
 password-hash = { version = "0.5", features = ["getrandom"] }
+csv = "1.4.0"
+encoding_rs = "0.8.44"
+calamine = "0.38.0"
+tauri-plugin-dialog = "2.8.4"
 
 [dev-dependencies]
 tempfile = "3"
+
+# SQLite est toujours compilé avec optimisation, même en développement.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

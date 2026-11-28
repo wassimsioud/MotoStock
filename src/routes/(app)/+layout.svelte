@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { currentSession, logout } from '#lib/api.ts';
   import { can, session } from '#lib/stores/session.ts';
+  import { refreshSettings } from '#lib/stores/settings.ts';
 
   let { children } = $props();
   let ready = $state(false);
@@ -14,8 +15,13 @@
     try {
       const user = await currentSession();
       session.set(user);
-      ready = !!user;
-      if (!user) await goto('/login', { replace: true });
+      if (!user) {
+        ready = false;
+        await goto('/login', { replace: true });
+        return;
+      }
+      await refreshSettings();
+      ready = true;
     } catch {
       session.set(null);
       ready = false;
@@ -29,31 +35,58 @@
     await goto('/login', { replace: true });
   }
 
-  const links = $derived(
-    [
-      { href: '/dashboard', label: 'Tableau de bord', show: true },
-      { href: '/settings/vat', label: 'TVA et réglages', show: can($session, 'settings.vat') },
-      { href: '/settings/users', label: 'Utilisateurs', show: can($session, 'users.manage') },
-      { href: '/settings/profiles', label: 'Profils et permissions', show: can($session, 'profiles.manage') },
-      { href: '/settings/activity', label: "Journal d'activité", show: can($session, 'users.manage') }
-    ].filter((link) => link.show)
+  /** Une entrée de menu s'affiche si le profil a l'une des permissions listées. */
+  const menu: { title: string; links: { href: string; label: string; any: string[] }[] }[] = [
+    {
+      title: '',
+      links: [
+        { href: '/dashboard', label: 'Tableau de bord', any: [] },
+        { href: '/parts', label: 'Catalogue', any: ['parts.view'] }
+      ]
+    },
+    {
+      title: 'Paramètres',
+      links: [
+        { href: '/settings/catalog', label: 'Catégories et marques', any: ['parts.edit'] },
+        { href: '/settings/vat', label: 'TVA et réglages', any: ['settings.vat'] },
+        { href: '/settings/users', label: 'Utilisateurs', any: ['users.manage'] },
+        { href: '/settings/profiles', label: 'Profils et permissions', any: ['profiles.manage'] },
+        { href: '/settings/activity', label: "Journal d'activité", any: ['users.manage'] }
+      ]
+    }
+  ];
+
+  const visibleMenu = $derived(
+    menu
+      .map((group) => ({
+        ...group,
+        links: group.links.filter((l) => l.any.length === 0 || l.any.some((p) => can($session, p)))
+      }))
+      .filter((group) => group.links.length > 0)
   );
 </script>
 
 {#if ready && $session}
-  <div class="flex h-screen">
-    <aside class="flex w-60 shrink-0 flex-col bg-slate-900 text-slate-200">
+  <div class="flex h-screen print:block print:h-auto">
+    <aside class="flex w-60 shrink-0 flex-col overflow-y-auto bg-slate-900 text-slate-200 print:hidden">
       <div class="px-5 py-4 text-xl font-bold text-white">MotoStock</div>
-      <nav class="flex-1 space-y-1 px-3">
-        {#each links as link (link.href)}
-          <a
-            href={link.href}
-            class="block rounded-md px-3 py-2 text-sm hover:bg-slate-800 {page.url.pathname.startsWith(link.href)
-              ? 'bg-slate-800 font-semibold text-white'
-              : ''}"
-          >
-            {link.label}
-          </a>
+      <nav class="flex-1 px-3">
+        {#each visibleMenu as group (group.title)}
+          {#if group.title}
+            <div class="mt-4 px-3 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              {group.title}
+            </div>
+          {/if}
+          {#each group.links as link (link.href)}
+            <a
+              href={link.href}
+              class="mb-1 block rounded-md px-3 py-2 text-sm hover:bg-slate-800 {page.url.pathname.startsWith(link.href)
+                ? 'bg-slate-800 font-semibold text-white'
+                : ''}"
+            >
+              {link.label}
+            </a>
+          {/each}
         {/each}
       </nav>
       <div class="border-t border-slate-700 p-4 text-sm">
@@ -62,7 +95,7 @@
         <button class="btn mt-3 w-full" type="button" onclick={signOut}>Se déconnecter</button>
       </div>
     </aside>
-    <main class="flex-1 overflow-y-auto p-8">
+    <main class="flex-1 overflow-y-auto p-8 print:overflow-visible print:p-0">
       {@render children()}
     </main>
   </div>

@@ -14,7 +14,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 1 | Projet Tauri, base SQLite, migration 001, assistant de premier lancement | Fait |
 | 2 | Connexion, profils, comptes, permissions | Fait |
 | 3 | Taux de TVA et réglages | Fait |
-| 4 | Catalogue de pièces, recherche, import CSV | À faire |
+| 4 | Catalogue de pièces, recherche, import CSV | Fait |
 | 5 | Fournisseurs et achats | À faire |
 | 6 | Ventes, remises, retours, facture PDF et ticket | À faire |
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | À faire |
@@ -148,3 +148,25 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
 23. **Permissions des réglages.** Lire les réglages demande seulement d'être connecté (ils
     servent à afficher les prix) ; les modifier, ainsi que tout l'écran des taux, demande
     `settings.vat`. Les informations du magasin (`settings.store`) viendront avec les factures.
+
+24. **Stock et fiche de pièce.** La quantité ne se modifie jamais par la fiche. Le stock initial
+    saisi à la création (ou importé) crée un mouvement de type `adjustment` avec le motif
+    « Stock initial ». La permission `parts.edit` suffit pour ce stock initial.
+25. **Prix et permissions.** Fixer ou changer un prix de vente demande `prices.sell.edit`, y
+    compris à la création ; voir, fixer ou changer un prix d'achat demande `prices.purchase.view`.
+    Sans ces permissions, une pièce est créée avec des prix à 0 (cas du Magasinier par défaut).
+    Le prix d'achat est toujours hors taxes.
+26. **État du stock.** Rupture : quantité à 0 ou moins. Faible : quantité égale ou inférieure au
+    seuil minimum. Normal : au-dessus du seuil.
+27. **Désactiver une pièce.** `parts.delete` désactive ou réactive ; aucune suppression
+    définitive n'est proposée, pour garder l'historique.
+28. **Catégories et marques.** Elles se créent en les tapant dans la fiche d'une pièce, et se
+    renomment ou se suppriment (si inutilisées) dans Paramètres, avec `parts.edit`.
+29. **Import du catalogue.** Fichiers CSV (séparateur `;`, `,` ou tabulation, UTF-8 ou
+    Windows-1252) et Excel (première feuille). La première ligne contient les titres de colonnes ;
+    « référence » et « désignation » sont obligatoires. Une vérification sans enregistrement
+    précède l'import. Les références déjà présentes sont ignorées, les lignes invalides sont
+    listées. La colonne TVA contient un pourcentage qui doit correspondre à un taux actif ; vide,
+    le taux par défaut s'applique. Un exemple est fourni : `docs/exemple-catalogue.csv`.
+30. **Recherche.** Chaque mot saisi doit se retrouver dans la référence, la désignation, la
+    marque, les modèles compatibles ou le code-barres. Résultats par pages de 50.

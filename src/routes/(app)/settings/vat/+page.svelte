@@ -15,6 +15,7 @@
     type VatRate
   } from '#lib/api.ts';
   import Modal from '#lib/components/Modal.svelte';
+  import { refreshSettings } from '#lib/stores/settings.ts';
 
   type Dialog =
     | { kind: 'create' }
@@ -66,6 +67,7 @@
       const saved = await updateSettings(settings);
       settings = { ...saved };
       savedSettings = saved;
+      await refreshSettings();
       error = '';
       notice = 'Les réglages ont été enregistrés.';
     } catch (e) {

@@ -7,6 +7,9 @@
 
 pub mod activity;
 pub mod auth;
+pub mod catalog;
+pub mod import;
+pub mod parts;
 pub mod profiles;
 pub mod settings;
 pub mod setup;

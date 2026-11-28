@@ -14,6 +14,7 @@ use state::AppState;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::init())
         .invoke_handler(tauri::generate_handler![
             commands::setup::app_status,
@@ -42,6 +43,17 @@ fn main() {
             commands::vat::set_default_vat_rate,
             commands::vat::set_vat_rate_active,
             commands::vat::delete_vat_rate,
+            commands::catalog::list_catalog_entries,
+            commands::catalog::create_catalog_entry,
+            commands::catalog::rename_catalog_entry,
+            commands::catalog::delete_catalog_entry,
+            commands::parts::list_parts,
+            commands::parts::get_part,
+            commands::parts::list_vat_options,
+            commands::parts::create_part,
+            commands::parts::update_part,
+            commands::parts::set_part_active,
+            commands::import::import_parts,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de MotoStock");
