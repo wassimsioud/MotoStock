@@ -80,6 +80,12 @@ fn main() {
             commands::reports::report_dormant_parts,
             commands::reports::report_restock_list,
             commands::reports::export_table_file,
+            commands::backup::get_backup_settings,
+            commands::backup::update_backup_settings,
+            commands::backup::list_backups,
+            commands::backup::create_backup_now,
+            commands::backup::list_recovery_backups,
+            commands::backup::restore_backup,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de MotoStock");

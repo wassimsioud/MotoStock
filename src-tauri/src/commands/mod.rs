@@ -7,6 +7,7 @@
 
 pub mod activity;
 pub mod auth;
+pub mod backup;
 pub mod catalog;
 pub mod import;
 pub mod parts;

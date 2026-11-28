@@ -89,6 +89,8 @@ pub fn login(state: State<'_, AppState>, username: String, password: String) -> 
     let conn = state.conn()?;
     let user = check_credentials(&conn, &username, &password)?;
     state.set_session(Some(user.id));
+    // Sauvegarde quotidienne, si l'application est restée ouverte depuis la veille.
+    let _ = super::backup::run_auto_backup(&conn, &state.data_dir);
     Ok(user)
 }
 

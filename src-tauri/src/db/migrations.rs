@@ -23,6 +23,11 @@ pub const MIGRATIONS: &[Migration] = &[
     (3, include_str!("migrations/003_sale_item_total.sql")),
 ];
 
+/// Version de schéma la plus récente connue de ce logiciel.
+pub fn latest_version() -> i64 {
+    MIGRATIONS.iter().map(|(version, _)| *version).max().unwrap_or(0)
+}
+
 /// Version du schéma de la base ouverte (0 si la base est vide).
 pub fn current_version(conn: &Connection) -> AppResult<i64> {
     let has_table: bool = conn.query_row(
@@ -82,7 +87,7 @@ fn backup_before_migration(
 ) -> AppResult<PathBuf> {
     std::fs::create_dir_all(backup_dir)?;
     let stamp: String =
-        conn.query_row("SELECT strftime('%Y%m%d-%H%M%S', 'now')", [], |r| r.get(0))?;
+        conn.query_row("SELECT strftime('%Y%m%d-%H%M%S', 'now', 'localtime')", [], |r| r.get(0))?;
     let target = backup_dir.join(format!("stock-avant-migration-v{from_version}-{stamp}.db"));
     let target_str = target
         .to_str()

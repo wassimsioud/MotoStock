@@ -3,6 +3,7 @@
 //! La base vit dans `C:\ProgramData\MotoStock\stock.db`, jamais dans le dossier
 //! d'installation : elle survit donc à la désinstallation du logiciel.
 
+pub mod backup;
 pub mod migrations;
 
 use std::fs;
@@ -54,6 +55,9 @@ fn configure(conn: &Connection) -> AppResult<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "FULL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    // 32 Mo de cache : un catalogue de 50 000 pièces tient en mémoire, la
+    // recherche ne dépend plus du disque. (Valeur négative = taille en Kio.)
+    conn.pragma_update(None, "cache_size", -32_000)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(())
 }

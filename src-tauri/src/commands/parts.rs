@@ -853,10 +853,10 @@ mod tests {
             ("introuvable", 0),
         ];
         for (text, expected) in cases {
-            // Meilleur de trois essais : on mesure la recherche, pas la charge de la
+            // Meilleur de cinq essais : on mesure la recherche, pas la charge de la
             // machine pendant que les autres tests tournent en parallèle.
             let mut elapsed = std::time::Duration::MAX;
-            for _ in 0..3 {
+            for _ in 0..5 {
                 let started = Instant::now();
                 let page = search(&t.conn, owner, &query(text)).unwrap();
                 elapsed = elapsed.min(started.elapsed());

@@ -15,6 +15,8 @@ export interface AppStatus {
   needsSetup: boolean;
   dataDir: string;
   schemaVersion: number;
+  /** Présent si la base est illisible ou endommagée. */
+  dbError: string | null;
 }
 
 export const appStatus = () => invoke<AppStatus>('app_status');

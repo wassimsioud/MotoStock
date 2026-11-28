@@ -19,7 +19,7 @@ Le développement suit l'ordre de la section 16.4 du cahier des charges.
 | 6 | Ventes, remises, retours, facture PDF et ticket | Fait |
 | 7 | Mouvements de stock, ajustements, inventaire, alertes | Fait |
 | 8 | Rapports, exports | Fait |
-| 9 | Sauvegardes, restauration, vérification d'intégrité | À faire |
+| 9 | Sauvegardes, restauration, vérification d'intégrité | Fait |
 | 10 | Installateur Windows | À faire |
 
 ## Emplacement des données
@@ -77,11 +77,19 @@ src-tauri/
 - Pour faire évoluer le schéma : ajouter un fichier `00N_*.sql` et une ligne dans
   `MIGRATIONS` (`src-tauri/src/db/migrations.rs`). Ne jamais modifier une migration déjà livrée.
 
-## Restauration
+## Sauvegarde et restauration
 
-La restauration depuis l'application arrive à l'étape 9. En attendant, pour restaurer à la main :
-fermer MotoStock, puis remplacer `C:\ProgramData\MotoStock\stock.db` par la copie voulue
-(supprimer aussi `stock.db-wal` et `stock.db-shm` s'ils existent).
+- **Automatique :** une copie par jour dans `C:\ProgramData\MotoStock\Backups\` (dossier modifiable),
+  au premier lancement ou à la première connexion de la journée. Les 14 dernières sont gardées
+  (réglable de 7 à 30).
+- **Manuelle :** Paramètres > Sauvegardes > « Sauvegarder maintenant », ou vers une clé USB.
+- **Restauration :** Paramètres > Sauvegardes > « Restaurer ». La base actuelle est d'abord copiée
+  (fichier `stock-avant-restauration-…`), puis remplacée ; il faut ensuite se reconnecter.
+- **Base endommagée :** l'intégrité est vérifiée à chaque démarrage. Si la base est illisible,
+  l'application propose directement de restaurer une sauvegarde ; les fichiers abîmés sont mis de
+  côté (`stock-endommagee-…`), jamais supprimés.
+- **À la main, en dernier recours :** fermer MotoStock, remplacer `stock.db` par une sauvegarde
+  renommée, et supprimer `stock.db-wal` et `stock.db-shm` s'ils existent.
 
 ## Choix faits sur les points ambigus
 
@@ -236,3 +244,16 @@ Conformément à la section 16.6, l'option la plus simple a été retenue à cha
 53. **Tests et Argon2.** Dans les tests seulement, Argon2id tourne avec un coût minimal pour ne
     pas fausser les mesures de performance. L'application utilise les paramètres par défaut
     (19 Mio de mémoire, 2 passes).
+
+54. **Sauvegarde quotidienne.** Elle est faite au démarrage et à chaque connexion, si la copie du
+    jour n'existe pas encore (pas de minuterie en arrière-plan). La rotation ne supprime que les
+    copies automatiques ; les copies manuelles, d'avant migration et d'avant restauration sont
+    gardées.
+55. **Restauration.** Réservée à `backup.manage`. Le fichier choisi est vérifié (base SQLite
+    saine, schéma MotoStock, version connue) avant toute modification. Une sauvegarde plus
+    ancienne est migrée à l'ouverture. La restauration ferme la session.
+56. **Base illisible au démarrage.** Personne ne pouvant se connecter, la liste des sauvegardes
+    du dossier par défaut et la restauration sont alors accessibles sans session ; ces deux
+    commandes sont refusées dès que la base fonctionne.
+57. **Cache SQLite.** 32 Mo de cache par connexion, pour que la recherche sur un gros catalogue
+    ne dépende pas du disque.

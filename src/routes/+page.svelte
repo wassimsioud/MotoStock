@@ -9,6 +9,10 @@
   onMount(async () => {
     try {
       const status = await appStatus();
+      if (status.dbError) {
+        await goto('/recovery', { replace: true });
+        return;
+      }
       if (status.needsSetup) {
         await goto('/setup', { replace: true });
         return;

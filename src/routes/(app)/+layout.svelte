@@ -57,6 +57,7 @@
         { href: '/settings/store', label: 'Magasin et factures', any: ['settings.store'] },
         { href: '/settings/catalog', label: 'Catégories et marques', any: ['parts.edit'] },
         { href: '/settings/vat', label: 'TVA et réglages', any: ['settings.vat'] },
+        { href: '/settings/backup', label: 'Sauvegardes', any: ['backup.manage'] },
         { href: '/settings/users', label: 'Utilisateurs', any: ['users.manage'] },
         { href: '/settings/profiles', label: 'Profils et permissions', any: ['profiles.manage'] },
         { href: '/settings/activity', label: "Journal d'activité", any: ['users.manage'] }

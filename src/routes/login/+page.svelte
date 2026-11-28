@@ -6,6 +6,7 @@
   import { session } from '#lib/stores/session.ts';
 
   const justCreated = $derived(page.url.searchParams.get('created') === '1');
+  const justRestored = $derived(page.url.searchParams.get('restored') === '1');
 
   let username = $state('');
   let password = $state('');
@@ -14,7 +15,9 @@
 
   onMount(async () => {
     try {
-      if ((await appStatus()).needsSetup) await goto('/setup', { replace: true });
+      const status = await appStatus();
+      if (status.dbError) await goto('/recovery', { replace: true });
+      else if (status.needsSetup) await goto('/setup', { replace: true });
     } catch (e) {
       error = errorMessage(e);
     }
@@ -45,6 +48,10 @@
       <p class="alert-success mt-4">
         Le compte Propriétaire a été créé. Connectez-vous pour commencer.
       </p>
+    {/if}
+
+    {#if justRestored}
+      <p class="alert-success mt-4">La sauvegarde a été restaurée. Reconnectez-vous.</p>
     {/if}
 
     <label class="label mt-6" for="username">Identifiant</label>

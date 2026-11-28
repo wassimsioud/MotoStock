@@ -21,15 +21,23 @@ pub struct AppStatus {
     pub needs_setup: bool,
     pub data_dir: String,
     pub schema_version: i64,
+    /// Présent si la base est illisible ou endommagée : l'interface propose alors
+    /// de restaurer une sauvegarde.
+    pub db_error: Option<String>,
 }
 
 #[tauri::command]
 pub fn app_status(state: State<'_, AppState>) -> AppResult<AppStatus> {
+    let data_dir = state.data_dir.display().to_string();
+    if let Some(db_error) = state.db_error() {
+        return Ok(AppStatus { needs_setup: false, data_dir, schema_version: 0, db_error: Some(db_error) });
+    }
     let conn = state.conn()?;
     Ok(AppStatus {
         needs_setup: needs_setup(&conn)?,
-        data_dir: state.data_dir.display().to_string(),
+        data_dir,
         schema_version: migrations::current_version(&conn)?,
+        db_error: None,
     })
 }
 
