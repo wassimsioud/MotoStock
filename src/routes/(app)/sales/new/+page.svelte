@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { errorMessage, formatPercent } from '#lib/api.ts';
   import type { Part } from '#lib/api/catalog.ts';
-  import { PAYMENT_METHODS, createSale, previewSale, type SaleInput, type SalePreview } from '#lib/api/sales.ts';
+  import { PAYMENT_METHODS, createSale, previewSale, saveOpenInvoice, type SaleInput, type SalePreview } from '#lib/api/sales.ts';
   import PartPicker from '#lib/components/PartPicker.svelte';
   import { formatMoney } from '#lib/money.ts';
   import { cart, clearCart } from '#lib/stores/cart.ts';
@@ -14,6 +14,7 @@
   let busy = $state(false);
 
   const canDiscount = $derived(can($session, 'sales.discount'));
+  const canSeePurchase = $derived(can($session, 'prices.purchase.view'));
   const maxDiscount = $derived($session?.maxDiscountPercent ?? 0);
 
   function saleInput(): SaleInput {
@@ -89,6 +90,27 @@
     }
   }
 
+  /** Le client paiera plus tard : le panier devient une facture ouverte. */
+  async function keepOpen() {
+    if (busy || $cart.lines.length === 0) return;
+    const input = saleInput();
+    if (!input.buyerLabel) {
+      error = 'Indiquez le nom du client dans « Nom sur la facture » pour garder la facture ouverte.';
+      return;
+    }
+    busy = true;
+    error = '';
+    try {
+      const id = await saveOpenInvoice(null, input.buyerLabel, input.items);
+      clearCart();
+      await goto(`/sales/open/${id}`);
+    } catch (e) {
+      error = errorMessage(e);
+    } finally {
+      busy = false;
+    }
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'F9' || (event.key === 'Enter' && event.ctrlKey)) {
       event.preventDefault();
@@ -116,6 +138,7 @@
         <thead>
           <tr>
             <th>Pièce</th>
+            {#if canSeePurchase}<th class="text-right">Prix d'achat</th>{/if}
             <th class="text-right">Prix {$settings?.vatEnabled ? $settings.priceMode : ''}</th>
             <th class="w-28">Quantité</th>
             <th class="text-right">Stock</th>
@@ -130,6 +153,11 @@
                 <div class="font-mono text-xs text-slate-500">{line.part.reference}</div>
                 <div class="font-medium">{line.part.name}</div>
               </td>
+              {#if canSeePurchase}
+                <td class="text-right whitespace-nowrap text-slate-500">
+                  {line.part.purchasePrice === null ? '—' : formatMoney(line.part.purchasePrice, $settings)}
+                </td>
+              {/if}
               <td class="text-right whitespace-nowrap">{formatMoney(line.part.sellPrice, $settings)}</td>
               <td>
                 <input class="input mt-0" type="number" min="1" max={line.part.quantity} step="1" bind:value={line.quantity} />
@@ -145,7 +173,7 @@
               </td>
             </tr>
           {:else}
-            <tr><td colspan="6" class="py-8 text-center text-slate-500">Le panier est vide.</td></tr>
+            <tr><td colspan="7" class="py-8 text-center text-slate-500">Le panier est vide.</td></tr>
           {/each}
         </tbody>
       </table>
@@ -192,6 +220,9 @@
 
     <button class="btn btn-primary mt-6 w-full py-3 text-base" type="button" disabled={busy || !preview} onclick={validate}>
       Valider la vente (F9)
+    </button>
+    <button class="btn mt-2 w-full" type="button" disabled={busy || !preview} onclick={keepOpen}>
+      Garder ouverte (payer plus tard)
     </button>
     {#if $cart.lines.length > 0}
       <button class="btn mt-2 w-full" type="button" onclick={clearCart}>Vider le panier</button>

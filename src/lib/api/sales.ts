@@ -61,6 +61,8 @@ export interface SaleItem {
   name: string;
   quantity: number;
   unitPriceHt: number;
+  /** Prix de vente unitaire, avant remise (celui de la facture). */
+  unitPriceTtc: number;
   vatRatePercent: number;
   vatAmount: number;
   totalHt: number;
@@ -107,6 +109,26 @@ export const returnSalePart = (saleId: number, partId: number, quantity: number,
 export const cancelSale = (id: number) => invoke<void>('cancel_sale', { id });
 export const exportInvoicePdf = (id: number, path: string) =>
   invoke<void>('export_invoice_pdf', { id, path });
+
+// --- Factures ouvertes : pièces emportées, payées plus tard --------------------
+
+export interface OpenInvoice extends SalePreview {
+  id: number;
+  buyerLabel: string;
+  openedAt: string;
+  username: string;
+}
+
+export const listOpenInvoices = () => invoke<OpenInvoice[]>('list_open_invoices');
+export const getOpenInvoice = (id: number, discountPercent: number) =>
+  invoke<OpenInvoice>('get_open_invoice', { id, discountPercent });
+/** Crée (id null) ou remplace le contenu d'une facture ouverte ; le stock suit. */
+export const saveOpenInvoice = (id: number | null, buyerLabel: string, items: SaleInput['items']) =>
+  invoke<number>('save_open_invoice', { id, buyerLabel, items });
+/** Encaisse : la facture devient une vente, dont l'identifiant est renvoyé. */
+export const payOpenInvoice = (id: number, discountPercent: number, paymentMethod: string) =>
+  invoke<number>('pay_open_invoice', { id, discountPercent, paymentMethod });
+export const cancelOpenInvoice = (id: number) => invoke<void>('cancel_open_invoice', { id });
 
 export interface StoreInfo {
   name: string;

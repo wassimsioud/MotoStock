@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page as route } from '$app/state';
   import { save as saveFileDialog } from '@tauri-apps/plugin-dialog';
   import { errorMessage, formatDate, formatPercent } from '#lib/api.ts';
@@ -29,7 +30,6 @@
   let printing = $state<'invoice' | 'ticket' | null>(null);
 
   const decimals = $derived($settings?.currencyDecimals ?? 2);
-  const withVat = $derived((sale?.vatByRate.length ?? 0) > 0);
   const money = (amount: number) => formatAmount(amount, decimals);
 
   async function load() {
@@ -41,7 +41,15 @@
     }
   }
 
-  onMount(load);
+  onMount(async () => {
+    await load();
+    // Après l'encaissement d'une facture ouverte, l'impression se lance seule.
+    if (sale && route.url.searchParams.get('imprimer') === '1') {
+      // Adresse remise à neuf d'abord : revenir sur la page ne réimprime pas.
+      await goto(`/sales/${saleId}?nouvelle=1`, { replace: true });
+      await print('invoice');
+    }
+  });
 
   async function print(kind: 'invoice' | 'ticket') {
     printing = kind;
@@ -155,10 +163,8 @@
           <tr>
             <th>Pièce</th>
             <th class="text-right">Qté</th>
-            <th class="text-right">P.U. {withVat ? 'HT' : ''}</th>
-            {#if withVat}<th class="text-right">TVA</th>{/if}
-            <th class="text-right">Total {withVat ? 'HT' : ''}</th>
-            {#if withVat}<th class="text-right">Total TTC</th>{/if}
+            <th class="text-right">Prix de vente</th>
+            <th class="text-right">Total</th>
             <th class="text-right">Retourné</th>
             <th></th>
           </tr>
@@ -168,10 +174,8 @@
             <tr>
               <td><span class="font-mono text-xs text-slate-500">{item.reference}</span> {item.name}</td>
               <td class="text-right">{item.quantity}</td>
-              <td class="text-right whitespace-nowrap">{money(item.unitPriceHt)}</td>
-              {#if withVat}<td class="text-right whitespace-nowrap">{formatPercent(item.vatRatePercent)}</td>{/if}
-              <td class="text-right whitespace-nowrap">{money(item.totalHt)}</td>
-              {#if withVat}<td class="text-right whitespace-nowrap">{money(item.totalTtc)}</td>{/if}
+              <td class="text-right whitespace-nowrap">{money(item.unitPriceTtc)}</td>
+              <td class="text-right whitespace-nowrap">{money(item.totalTtc)}</td>
               <td class="text-right">{item.returnedQuantity || ''}</td>
               <td class="text-right">
                 {#if sale.status === 'valid' && can($session, 'sales.return') && item.returnedQuantity < item.quantity}
@@ -187,17 +191,8 @@
         {#if sale.discountPercent > 0}
           <div class="flex justify-between"><dt>Remise appliquée</dt><dd>{formatPercent(sale.discountPercent)}</dd></div>
         {/if}
-        {#if withVat}
-          <div class="flex justify-between"><dt>Total HT</dt><dd>{formatMoney(sale.totalHt, $settings)}</dd></div>
-          {#each sale.vatByRate as vat (vat.ratePercent)}
-            <div class="flex justify-between text-slate-600">
-              <dt>TVA {formatPercent(vat.ratePercent)} sur {money(vat.baseHt)}</dt>
-              <dd>{formatMoney(vat.vat, $settings)}</dd>
-            </div>
-          {/each}
-        {/if}
         <div class="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold">
-          <dt>{withVat ? 'Total TTC' : 'Total'}</dt>
+          <dt>Total</dt>
           <dd>{formatMoney(sale.totalTtc, $settings)}</dd>
         </div>
       </dl>
@@ -223,7 +218,7 @@
     <div class="flex justify-between">
       <div>
         {#if store.logo}<img src={store.logo} alt="" class="mb-2 max-h-20" />{/if}
-        <div class="text-xl font-bold">{store.name || 'MotoStock'}</div>
+        <div class="text-xl font-bold">{store.name || 'NoomenCycle'}</div>
         <div class="whitespace-pre-line">{store.address}</div>
         {#if store.phone}<div>Tél. : {store.phone}</div>{/if}
       </div>
@@ -243,9 +238,8 @@
           <th class="py-1">Référence</th>
           <th>Désignation</th>
           <th class="text-right">Qté</th>
-          <th class="text-right">P.U. {withVat ? 'HT' : ''}</th>
-          {#if withVat}<th class="text-right">TVA</th>{/if}
-          <th class="text-right">Total {withVat ? 'HT' : ''}</th>
+          <th class="text-right">Prix de vente</th>
+          <th class="text-right">Total</th>
         </tr>
       </thead>
       <tbody>
@@ -254,9 +248,8 @@
             <td class="py-1">{item.reference}</td>
             <td>{item.name}</td>
             <td class="text-right">{item.quantity}</td>
-            <td class="text-right">{money(item.unitPriceHt)}</td>
-            {#if withVat}<td class="text-right">{formatPercent(item.vatRatePercent)}</td>{/if}
-            <td class="text-right">{money(item.totalHt)}</td>
+            <td class="text-right">{money(item.unitPriceTtc)}</td>
+            <td class="text-right">{money(item.totalTtc)}</td>
           </tr>
         {/each}
       </tbody>
@@ -267,30 +260,20 @@
         {#if sale.discountPercent > 0}
           <tr><td>Remise appliquée</td><td class="text-right">{formatPercent(sale.discountPercent)}</td></tr>
         {/if}
-        {#if withVat}
-          <tr><td>Total HT</td><td class="text-right">{money(sale.totalHt)}</td></tr>
-          {#each sale.vatByRate as vat (vat.ratePercent)}
-            <tr>
-              <td>TVA {formatPercent(vat.ratePercent)} sur {money(vat.baseHt)}</td>
-              <td class="text-right">{money(vat.vat)}</td>
-            </tr>
-          {/each}
-        {/if}
         <tr class="border-t-2 border-black text-base font-bold">
-          <td class="pt-1">{withVat ? 'Total TTC' : 'Total'}</td>
+          <td class="pt-1">Total</td>
           <td class="pt-1 text-right">{formatMoney(sale.totalTtc, $settings)}</td>
         </tr>
       </tbody>
     </table>
     <p class="mt-6">Mode de paiement : {sale.paymentLabel}</p>
-    {#if !withVat}<p class="text-xs">TVA non applicable.</p>{/if}
   </div>
 {/if}
 
 {#if sale && store && printing === 'ticket'}
   <div class="hidden text-[11px] leading-tight text-black print:block">
     <div class="text-center">
-      <div class="text-sm font-bold">{store.name || 'MotoStock'}</div>
+      <div class="text-sm font-bold">{store.name || 'NoomenCycle'}</div>
       <div class="whitespace-pre-line">{store.address}</div>
       {#if store.phone}<div>Tél. : {store.phone}</div>{/if}
     </div>
@@ -313,16 +296,8 @@
       {#if sale.discountPercent > 0}
         <div class="flex justify-between"><span>Remise</span><span>{formatPercent(sale.discountPercent)}</span></div>
       {/if}
-      {#if withVat}
-        <div class="flex justify-between"><span>Total HT</span><span>{money(sale.totalHt)}</span></div>
-        {#each sale.vatByRate as vat (vat.ratePercent)}
-          <div class="flex justify-between">
-            <span>TVA {formatPercent(vat.ratePercent)}</span><span>{money(vat.vat)}</span>
-          </div>
-        {/each}
-      {/if}
       <div class="flex justify-between text-sm font-bold">
-        <span>{withVat ? 'TOTAL TTC' : 'TOTAL'}</span><span>{formatMoney(sale.totalTtc, $settings)}</span>
+        <span>TOTAL</span><span>{formatMoney(sale.totalTtc, $settings)}</span>
       </div>
       <div>Paiement : {sale.paymentLabel}</div>
     </div>

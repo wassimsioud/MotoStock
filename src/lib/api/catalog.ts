@@ -9,6 +9,8 @@ export interface Part {
   brandName: string | null;
   categoryId: number | null;
   categoryName: string | null;
+  motoBrandId: number | null;
+  motoBrandName: string | null;
   compatibleModels: string | null;
   /** null si le profil n'a pas le droit de voir les prix d'achat. */
   purchasePrice: number | null;
@@ -25,10 +27,12 @@ export interface Part {
 }
 
 export interface PartInput {
+  /** Vide : référence générée automatiquement (création seulement). */
   reference: string;
   name: string;
   brand: string | null;
   category: string | null;
+  motoBrand: string | null;
   compatibleModels: string | null;
   /** null : ne pas toucher au prix. */
   purchasePrice: number | null;
@@ -68,6 +72,9 @@ export interface VatOption {
 export const listParts = (query: PartQuery) => invoke<PartPage>('list_parts', { query });
 export const getPart = (id: number) => invoke<Part>('get_part', { id });
 export const listVatOptions = () => invoke<VatOption[]>('list_vat_options');
+/** Référence qui sera générée : 1re lettre de la catégorie, de la marque et de la marque de moto + numéro. */
+export const nextPartReference = (category: string | null, brand: string | null, motoBrand: string | null) =>
+  invoke<string>('next_part_reference', { category, brand, motoBrand });
 export const createPart = (input: PartInput) => invoke<number>('create_part', { input });
 export const updatePart = (id: number, input: PartInput) => invoke<void>('update_part', { id, input });
 export const setPartActive = (id: number, active: boolean) =>
@@ -78,7 +85,7 @@ export function stockState(part: { quantity: number; minStock: number }): StockS
   return part.quantity <= part.minStock ? 'low' : 'normal';
 }
 
-export type CatalogKind = 'category' | 'brand';
+export type CatalogKind = 'category' | 'brand' | 'moto_brand';
 
 export interface CatalogEntry {
   id: number;

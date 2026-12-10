@@ -21,6 +21,8 @@ pub const MIGRATIONS: &[Migration] = &[
     (1, include_str!("migrations/001_init.sql")),
     (2, include_str!("migrations/002_purchase_status.sql")),
     (3, include_str!("migrations/003_sale_item_total.sql")),
+    (4, include_str!("migrations/004_moto_brands.sql")),
+    (5, include_str!("migrations/005_open_invoices.sql")),
 ];
 
 /// Version de schéma la plus récente connue de ce logiciel.
@@ -135,6 +137,9 @@ mod tests {
                 "activity_log",
                 "brands",
                 "categories",
+                "moto_brands",
+                "open_invoice_items",
+                "open_invoices",
                 "parts",
                 "profile_permissions",
                 "profiles",

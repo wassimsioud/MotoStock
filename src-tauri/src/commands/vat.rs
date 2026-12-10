@@ -263,6 +263,63 @@ pub fn set_active(conn: &mut Connection, session: Option<i64>, id: i64, active: 
     Ok(())
 }
 
+/// Pourcentage du taux unique (le taux par défaut), ou `None` s'il n'y en a pas encore.
+pub fn single_rate(conn: &Connection, session: Option<i64>) -> AppResult<Option<f64>> {
+    session::authorize(conn, session, permissions::SETTINGS_VAT)?;
+    Ok(conn
+        .query_row(
+            "SELECT rate_percent FROM vat_rates WHERE is_default = 1 AND active = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// Fixe le taux de TVA unique du magasin, en pourcentage. Il s'applique à
+/// toutes les pièces ; les autres taux sont désactivés. Les factures déjà
+/// émises gardent le taux copié au moment de la vente.
+pub fn set_single_rate(conn: &mut Connection, session: Option<i64>, percent: f64) -> AppResult<()> {
+    let actor = session::authorize(conn, session, permissions::SETTINGS_VAT)?;
+    let (_, rate) = validate(&VatRateInput { name: "TVA".into(), rate_percent: percent })?;
+
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current: Option<(i64, f64)> = tx
+        .query_row(
+            "SELECT id, rate_percent FROM vat_rates WHERE is_default = 1 AND active = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let id = match current {
+        Some((id, _)) => {
+            tx.execute(
+                "UPDATE vat_rates SET name = 'TVA', rate_percent = ?2 WHERE id = ?1",
+                rusqlite::params![id, rate],
+            )?;
+            id
+        }
+        None => {
+            tx.execute("INSERT INTO vat_rates (name, rate_percent) VALUES ('TVA', ?1)", [rate])?;
+            let id = tx.last_insert_rowid();
+            make_default(&tx, id)?;
+            id
+        }
+    };
+    let moved = tx.execute("UPDATE parts SET vat_rate_id = ?1 WHERE vat_rate_id <> ?1", [id])?;
+    tx.execute("UPDATE vat_rates SET active = 0 WHERE id <> ?1", [id])?;
+    activity::record(
+        &tx,
+        Some(actor.id),
+        "vat.updated",
+        &format!(
+            "Taux de TVA unique : {} → {rate} % ; appliqué à toutes les pièces ({moved} pièce(s) changée(s) de taux)",
+            current.map(|(_, old)| format!("{old} %")).unwrap_or_else(|| "aucun".into())
+        ),
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Supprime un taux, seulement si aucune pièce ne lui est rattachée.
 pub fn delete(conn: &mut Connection, session: Option<i64>, id: i64) -> AppResult<()> {
     let actor = session::authorize(conn, session, permissions::SETTINGS_VAT)?;
@@ -296,6 +353,18 @@ pub fn delete(conn: &mut Connection, session: Option<i64>, id: i64) -> AppResult
 // ---------------------------------------------------------------------------
 // Commandes Tauri
 // ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn get_vat_percent(state: State<'_, AppState>) -> AppResult<Option<f64>> {
+    let conn = state.conn()?;
+    single_rate(&conn, state.session_user())
+}
+
+#[tauri::command]
+pub fn set_vat_percent(state: State<'_, AppState>, percent: f64) -> AppResult<()> {
+    let mut conn = state.conn()?;
+    set_single_rate(&mut conn, state.session_user(), percent)
+}
 
 #[tauri::command]
 pub fn list_vat_rates(state: State<'_, AppState>) -> AppResult<Vec<VatRate>> {
@@ -583,5 +652,26 @@ mod tests {
         // Le prochain taux créé redevient le taux par défaut.
         let next = create(&mut t.conn, owner, &input("Réduit", 7.0)).unwrap();
         assert!(find(&t, next).is_default);
+    }
+
+    #[test]
+    fn single_rate_applies_to_every_part() {
+        let mut t = TestDb::new();
+        let owner = Some(t.owner);
+        assert_eq!(single_rate(&t.conn, owner).unwrap(), None);
+        set_single_rate(&mut t.conn, owner, 19.0).unwrap();
+        assert_eq!(single_rate(&t.conn, owner).unwrap(), Some(19.0));
+
+        let other = t.add_rate("Réduit", 7.0);
+        let part = t.add_part("R1", "Plaquettes", other, 1, 0, 0);
+        set_single_rate(&mut t.conn, owner, 13.0).unwrap();
+        assert_eq!(single_rate(&t.conn, owner).unwrap(), Some(13.0));
+        let percent: f64 = t
+            .conn
+            .query_row("SELECT v.rate_percent FROM parts p JOIN vat_rates v ON v.id = p.vat_rate_id WHERE p.id = ?1", [part], |r| r.get(0))
+            .unwrap();
+        assert_eq!(percent, 13.0);
+        assert_eq!(t.count("SELECT COUNT(*) FROM vat_rates WHERE active = 1"), 1);
+        assert!(set_single_rate(&mut t.conn, owner, 120.0).is_err());
     }
 }

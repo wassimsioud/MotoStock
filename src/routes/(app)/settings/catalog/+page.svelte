@@ -12,18 +12,23 @@
 
   const sections: { kind: CatalogKind; title: string; placeholder: string }[] = [
     { kind: 'category', title: 'Catégories', placeholder: 'Nouvelle catégorie' },
-    { kind: 'brand', title: 'Marques', placeholder: 'Nouvelle marque' }
+    { kind: 'brand', title: 'Marques', placeholder: 'Nouvelle marque' },
+    { kind: 'moto_brand', title: 'Marques de moto', placeholder: 'Nouvelle marque de moto' }
   ];
 
-  let entries = $state<Record<CatalogKind, CatalogEntry[]>>({ category: [], brand: [] });
-  let newName = $state<Record<CatalogKind, string>>({ category: '', brand: '' });
+  let entries = $state<Record<CatalogKind, CatalogEntry[]>>({ category: [], brand: [], moto_brand: [] });
+  let newName = $state<Record<CatalogKind, string>>({ category: '', brand: '', moto_brand: '' });
   let renaming = $state<{ kind: CatalogKind; id: number; name: string } | null>(null);
   let error = $state('');
 
   async function load() {
     try {
-      const [category, brand] = await Promise.all([listCatalogEntries('category'), listCatalogEntries('brand')]);
-      entries = { category, brand };
+      const [category, brand, moto_brand] = await Promise.all([
+        listCatalogEntries('category'),
+        listCatalogEntries('brand'),
+        listCatalogEntries('moto_brand')
+      ]);
+      entries = { category, brand, moto_brand };
       error = '';
     } catch (e) {
       error = errorMessage(e);
@@ -62,7 +67,11 @@
   <p class="alert-error mt-4" role="alert">{error}</p>
 {/if}
 
-<div class="mt-6 grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-2">
+<p class="mt-1 text-sm text-slate-500">
+  La première lettre de la catégorie, de la marque et de la marque de moto forme la référence des nouvelles pièces.
+</p>
+
+<div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
   {#each sections as section (section.kind)}
     <section class="card overflow-hidden">
       <h2 class="px-4 pt-4 text-lg font-semibold">{section.title}</h2>

@@ -1,4 +1,5 @@
-//! Catégories et marques (section 4.8) : deux listes de noms gérées de la même façon.
+//! Catégories, marques et marques de moto (section 4.8) : trois listes de noms
+//! gérées de la même façon.
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -11,10 +12,11 @@ use crate::state::AppState;
 const MAX_NAME_LENGTH: usize = 60;
 
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
     Category,
     Brand,
+    MotoBrand,
 }
 
 impl Kind {
@@ -22,6 +24,7 @@ impl Kind {
         match self {
             Kind::Category => "categories",
             Kind::Brand => "brands",
+            Kind::MotoBrand => "moto_brands",
         }
     }
 
@@ -29,6 +32,7 @@ impl Kind {
         match self {
             Kind::Category => "category_id",
             Kind::Brand => "brand_id",
+            Kind::MotoBrand => "moto_brand_id",
         }
     }
 
@@ -36,6 +40,7 @@ impl Kind {
         match self {
             Kind::Category => "catégorie",
             Kind::Brand => "marque",
+            Kind::MotoBrand => "marque de moto",
         }
     }
 }

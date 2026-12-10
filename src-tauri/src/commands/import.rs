@@ -290,6 +290,7 @@ pub fn import_rows(
                 name: name.to_string(),
                 brand: optional(Column::Brand),
                 category: optional(Column::Category),
+                moto_brand: None,
                 compatible_models: optional(Column::Models),
                 purchase_price: amount(Column::PurchasePrice, "prix d'achat")?,
                 sell_price: amount(Column::SellPrice, "prix de vente")?,

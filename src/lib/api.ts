@@ -172,6 +172,11 @@ export interface VatRateInput {
   ratePercent: number;
 }
 
+/** Taux de TVA unique du magasin, en pourcentage (null s'il n'est pas encore fixé). */
+export const getVatPercent = () => invoke<number | null>('get_vat_percent');
+/** Fixe le taux unique ; il s'applique à toutes les pièces. */
+export const setVatPercent = (percent: number) => invoke<void>('set_vat_percent', { percent });
+
 export const listVatRates = () => invoke<VatRate[]>('list_vat_rates');
 
 export const createVatRate = (input: VatRateInput) => invoke<number>('create_vat_rate', { input });

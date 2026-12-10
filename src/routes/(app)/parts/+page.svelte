@@ -5,7 +5,9 @@
   import { errorMessage, formatPercent } from '#lib/api.ts';
   import {
     createPart,
+    getPart,
     importParts,
+    nextPartReference,
     listCatalogEntries,
     listParts,
     listVatOptions,
@@ -17,6 +19,8 @@
     type StockState,
     type VatOption
   } from '#lib/api/catalog.ts';
+  import CatalogSelect from '#lib/components/CatalogSelect.svelte';
+  import LabelPrinter from '#lib/components/LabelPrinter.svelte';
   import Modal from '#lib/components/Modal.svelte';
   import Pager from '#lib/components/Pager.svelte';
   import StockBadge from '#lib/components/StockBadge.svelte';
@@ -31,11 +35,11 @@
   let page = $state(1);
   let search = $state('');
   let categoryId = $state<number | null>(null);
-  let brandId = $state<number | null>(null);
   let stockFilter = $state<StockState | null>(null);
   let includeInactive = $state(false);
   let categories = $state<CatalogEntry[]>([]);
   let brands = $state<CatalogEntry[]>([]);
+  let motoBrands = $state<CatalogEntry[]>([]);
   let vatOptions = $state<VatOption[]>([]);
   let error = $state('');
   let notice = $state('');
@@ -51,7 +55,6 @@
       const result = await listParts({
         search,
         categoryId,
-        brandId,
         stockState: stockFilter,
         includeInactive,
         page,
@@ -67,9 +70,10 @@
 
   async function loadLists() {
     try {
-      [categories, brands, vatOptions] = await Promise.all([
+      [categories, brands, motoBrands, vatOptions] = await Promise.all([
         listCatalogEntries('category'),
         listCatalogEntries('brand'),
+        listCatalogEntries('moto_brand'),
         listVatOptions()
       ]);
     } catch (e) {
@@ -99,6 +103,11 @@
     load();
   }
 
+  function pickCategory(id: number | null) {
+    categoryId = id;
+    filterNow();
+  }
+
   // --- Fiche -----------------------------------------------------------------
 
   let editing = $state<Part | 'new' | null>(null);
@@ -109,6 +118,7 @@
     name: '',
     brand: '',
     category: '',
+    motoBrand: '',
     compatibleModels: '',
     purchasePrice: '',
     sellPrice: '',
@@ -128,10 +138,11 @@
         name: '',
         brand: '',
         category: '',
+        motoBrand: '',
         compatibleModels: '',
         purchasePrice: '',
         sellPrice: '',
-        vatRateId: vatOptions.find((v) => v.isDefault)?.id ?? vatOptions[0]?.id ?? null,
+        vatRateId: null,
         quantity: '0',
         minStock: '0',
         location: '',
@@ -143,6 +154,7 @@
         name: part.name,
         brand: part.brandName ?? '',
         category: part.categoryName ?? '',
+        motoBrand: part.motoBrandName ?? '',
         compatibleModels: part.compatibleModels ?? '',
         purchasePrice: part.purchasePrice === null ? '' : amountToInput(part.purchasePrice, decimals),
         sellPrice: amountToInput(part.sellPrice, decimals),
@@ -155,26 +167,44 @@
     }
   }
 
-  /** Taux proposés : les taux actifs, plus le taux actuel de la pièce s'il a été désactivé. */
-  const rateChoices = $derived.by(() => {
-    const choices = [...vatOptions];
-    if (editing && editing !== 'new' && !choices.some((v) => v.id === (editing as Part).vatRateId)) {
-      const part = editing as Part;
-      choices.push({ id: part.vatRateId, name: `${part.vatRateName} (désactivé)`, ratePercent: part.vatRatePercent, isDefault: false });
-    }
-    return choices;
+  /** Taux de TVA unique du magasin (réglé dans Paramètres > TVA et devise). */
+  const vatRate = $derived(vatOptions.find((v) => v.isDefault) ?? null);
+
+  /** Aperçu de la référence générée pour une nouvelle pièce. */
+  let referencePreview = $state('');
+  $effect(() => {
+    if (editing !== 'new') return;
+    const { category, brand, motoBrand } = form;
+    const timer = setTimeout(async () => {
+      try {
+        referencePreview = await nextPartReference(category.trim() || null, brand.trim() || null, motoBrand.trim() || null);
+      } catch {
+        referencePreview = '';
+      }
+    }, 150);
+    return () => clearTimeout(timer);
   });
 
   /** Autre valeur (HT ou TTC) du prix de vente saisi. */
   const otherPrice = $derived.by(() => {
     if (!$settings || !$settings.vatEnabled) return '';
     const amount = parseAmount(form.sellPrice, decimals);
-    const rate = rateChoices.find((v) => v.id === form.vatRateId);
+    const rate = editing && editing !== 'new' ? { ratePercent: editing.vatRatePercent } : vatRate;
     if (amount === null || !rate) return '';
     const split = splitAmount(amount, rate.ratePercent, $settings);
     return $settings.priceMode === 'HT'
       ? `soit ${formatMoney(split.ttc, $settings)} TTC`
       : `soit ${formatMoney(split.ht, $settings)} HT`;
+  });
+
+  /** Prix d'achat TTC, montré en repère dans le prix de vente d'une nouvelle pièce. */
+  const purchaseTtc = $derived.by(() => {
+    if (editing !== 'new' || !$settings) return '';
+    const amount = parseAmount(form.purchasePrice, decimals);
+    if (!amount || ($settings.vatEnabled && !vatRate)) return '';
+    // Le prix d'achat est toujours saisi HT.
+    const { ttc } = splitAmount(amount, vatRate?.ratePercent ?? 0, { ...$settings, priceMode: 'HT' });
+    return `${formatMoney(ttc, $settings)}${$settings.vatEnabled ? ' TTC' : ''}`;
   });
 
   function optionalAmount(text: string, label: string): number | null {
@@ -191,22 +221,24 @@
     busy = true;
     try {
       const input = {
-        reference: form.reference,
+        reference: editing === 'new' ? '' : form.reference,
         name: form.name,
         brand: form.brand.trim() || null,
         category: form.category.trim() || null,
+        motoBrand: form.motoBrand.trim() || null,
         compatibleModels: form.compatibleModels.trim() || null,
         purchasePrice: canSeePurchase ? optionalAmount(form.purchasePrice, "Prix d'achat") : null,
         sellPrice: canEditSell ? optionalAmount(form.sellPrice, 'Prix de vente') : null,
-        vatRateId: form.vatRateId,
+        vatRateId: null,
         quantity: editing === 'new' ? Math.trunc(Number(form.quantity) || 0) : null,
         minStock: Math.trunc(Number(form.minStock) || 0),
         location: form.location.trim() || null,
         barcode: form.barcode.trim() || null
       };
       if (editing === 'new') {
-        await createPart(input);
-        notice = `La pièce « ${form.reference.trim()} » a été ajoutée.`;
+        const id = await createPart(input);
+        const created = await getPart(id);
+        notice = `La pièce « ${created.name} » a été ajoutée avec la référence ${created.reference}.`;
       } else {
         await updatePart(editing.id, input);
         notice = `La pièce « ${form.reference.trim()} » a été modifiée.`;
@@ -227,6 +259,29 @@
       await setPartActive(part.id, !part.active);
       notice = `La pièce « ${part.reference} » a été ${part.active ? 'désactivée' : 'réactivée'}.`;
       await load();
+    } catch (e) {
+      error = errorMessage(e);
+    }
+  }
+
+  // --- Étiquettes de prix -----------------------------------------------------
+
+  /** Pièces cochées ; la sélection est gardée d'une page ou d'une recherche à l'autre. */
+  let selected = $state<number[]>([]);
+  let labelParts = $state<Part[] | null>(null);
+  const pageSelected = $derived(parts.length > 0 && parts.every((p) => selected.includes(p.id)));
+
+  function togglePage() {
+    const ids = parts.map((p) => p.id);
+    selected = pageSelected
+      ? selected.filter((id) => !ids.includes(id))
+      : [...new Set([...selected, ...ids])];
+  }
+
+  async function openLabels() {
+    try {
+      // Relues au moment d'imprimer, pour avoir les prix à jour.
+      labelParts = await Promise.all(selected.map((id) => getPart(id)));
     } catch (e) {
       error = errorMessage(e);
     }
@@ -276,16 +331,30 @@
   }
 </script>
 
-<div class="flex items-center justify-between">
-  <h1 class="text-2xl font-bold">Catalogue des pièces</h1>
-  {#if canEdit}
-    <div class="flex gap-2">
-      <button class="btn" type="button" onclick={chooseImportFile} disabled={importBusy}>
-        Importer un fichier CSV ou Excel
-      </button>
-      <button class="btn btn-primary" type="button" onclick={() => openForm('new')}>Nouvelle pièce</button>
-    </div>
-  {/if}
+<div class="print:hidden">
+<div class="flex items-end justify-between gap-4">
+  <div>
+    <h1 class="text-2xl font-semibold">Pièces</h1>
+    <p class="mt-1 text-sm text-slate-500">{total} pièce(s){categoryId !== null ? ` dans « ${categories.find((c) => c.id === categoryId)?.name ?? ''} »` : ''}</p>
+  </div>
+  <div class="flex gap-2">
+    {#if selected.length > 0}
+      <button class="btn btn-ghost" type="button" onclick={() => (selected = [])}>Tout décocher</button>
+    {/if}
+    <button
+      class="btn"
+      type="button"
+      disabled={selected.length === 0}
+      title={selected.length === 0 ? 'Cochez d\'abord des pièces dans la liste' : ''}
+      onclick={openLabels}
+    >
+      Imprimer les étiquettes{selected.length > 0 ? ` (${selected.length})` : ''}
+    </button>
+    {#if canEdit}
+      <button class="btn" type="button" onclick={chooseImportFile} disabled={importBusy}>Importer</button>
+      <button class="btn btn-primary" type="button" onclick={() => openForm('new')}>＋ Nouvelle pièce</button>
+    {/if}
+  </div>
 </div>
 
 {#if error}
@@ -295,100 +364,102 @@
   <p class="alert-success mt-4">{notice}</p>
 {/if}
 
-<div class="mt-6 flex flex-wrap items-end gap-3">
-  <div class="min-w-64 flex-1">
-    <label class="label" for="search">Recherche</label>
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      id="search"
-      class="input"
-      type="search"
-      placeholder="Référence, désignation, marque, modèle ou code-barres"
-      autofocus
-      bind:value={search}
-      oninput={searchSoon}
-    />
-  </div>
-  <div>
-    <label class="label" for="f-category">Catégorie</label>
-    <select id="f-category" class="input w-44" bind:value={categoryId} onchange={filterNow}>
-      <option value={null}>Toutes</option>
-      {#each categories as category (category.id)}
-        <option value={category.id}>{category.name}</option>
-      {/each}
+<div class="relative mt-6">
+  <svg class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+  </svg>
+  <!-- svelte-ignore a11y_autofocus -->
+  <input
+    class="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-12 text-base shadow-sm transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100 focus:outline-none"
+    type="search"
+    aria-label="Rechercher une pièce"
+    placeholder="Rechercher par référence, nom de pièce ou catégorie…"
+    autofocus
+    bind:value={search}
+    oninput={searchSoon}
+  />
+</div>
+
+<div class="mt-4 flex flex-wrap items-center gap-2">
+  <button
+    class="rounded-full px-3.5 py-1.5 text-sm font-medium transition {categoryId === null ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'}"
+    type="button"
+    onclick={() => pickCategory(null)}
+  >
+    Toutes
+  </button>
+  {#each categories as category (category.id)}
+    <button
+      class="rounded-full px-3.5 py-1.5 text-sm font-medium transition {categoryId === category.id ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'}"
+      type="button"
+      onclick={() => pickCategory(category.id)}
+    >
+      {category.name}
+    </button>
+  {/each}
+  <div class="ml-auto flex items-center gap-3">
+    <select class="input mt-0 w-36 py-1.5" aria-label="État du stock" bind:value={stockFilter} onchange={filterNow}>
+      <option value={null}>Tout le stock</option>
+      <option value="normal">Stock normal</option>
+      <option value="low">Stock faible</option>
+      <option value="out">En rupture</option>
     </select>
+    <label class="flex items-center gap-2 text-sm text-slate-600">
+      <input type="checkbox" bind:checked={includeInactive} onchange={filterNow} /> Désactivées
+    </label>
   </div>
-  <div>
-    <label class="label" for="f-brand">Marque</label>
-    <select id="f-brand" class="input w-44" bind:value={brandId} onchange={filterNow}>
-      <option value={null}>Toutes</option>
-      {#each brands as brand (brand.id)}
-        <option value={brand.id}>{brand.name}</option>
-      {/each}
-    </select>
-  </div>
-  <div>
-    <label class="label" for="f-stock">Stock</label>
-    <select id="f-stock" class="input w-40" bind:value={stockFilter} onchange={filterNow}>
-      <option value={null}>Tous</option>
-      <option value="normal">Normal</option>
-      <option value="low">Faible</option>
-      <option value="out">Rupture</option>
-    </select>
-  </div>
-  <label class="flex items-center gap-2 pb-2 text-sm">
-    <input type="checkbox" bind:checked={includeInactive} onchange={filterNow} /> Pièces désactivées
-  </label>
 </div>
 
 <div class="card mt-4 overflow-x-auto">
   <table class="table">
     <thead>
       <tr>
+        <th class="w-8">
+          <input type="checkbox" aria-label="Cocher toutes les pièces de la page" checked={pageSelected} onchange={togglePage} />
+        </th>
         <th>Référence</th>
-        <th>Désignation</th>
-        <th>Marque</th>
+        <th>Pièce</th>
         <th>Catégorie</th>
         {#if canSeePurchase}<th class="text-right">Prix d'achat</th>{/if}
         <th class="text-right">Prix de vente {$settings?.vatEnabled ? $settings.priceMode : ''}</th>
         <th class="text-right">Stock</th>
-        <th>État</th>
-        <th>Emplacement</th>
-        {#if canEdit || canDelete}<th class="text-right">Actions</th>{/if}
+        {#if canEdit || canDelete}<th></th>{/if}
       </tr>
     </thead>
     <tbody>
       {#each parts as part (part.id)}
         <tr class={part.active ? '' : 'text-slate-400'}>
-          <td class="font-mono text-xs">{part.reference}</td>
+          <td><input type="checkbox" aria-label={`Cocher ${part.name}`} value={part.id} bind:group={selected} /></td>
           <td>
-            <div class="font-medium">{part.name}</div>
-            {#if part.compatibleModels}
-              <div class="text-xs text-slate-500">{part.compatibleModels}</div>
-            {/if}
+            <span class="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-medium text-slate-700">{part.reference}</span>
           </td>
-          <td>{part.brandName ?? ''}</td>
+          <td>
+            <div class="font-medium text-slate-900">{part.name}</div>
+            <div class="text-xs text-slate-500">
+              {[part.brandName, part.motoBrandName, part.compatibleModels, part.location ? `Emplacement ${part.location}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          </td>
           <td>{part.categoryName ?? ''}</td>
           {#if canSeePurchase}
-            <td class="text-right whitespace-nowrap">{formatMoney(part.purchasePrice ?? 0, $settings)}</td>
+            <td class="text-right font-medium whitespace-nowrap text-slate-700">{formatMoney(part.purchasePrice ?? 0, $settings)}</td>
           {/if}
-          <td class="text-right whitespace-nowrap">{formatMoney(part.sellPrice, $settings)}</td>
-          <td class="text-right">{part.quantity}</td>
-          <td>
+          <td class="text-right font-medium whitespace-nowrap">{formatMoney(part.sellPrice, $settings)}</td>
+          <td class="text-right whitespace-nowrap">
             {#if part.active}
-              <StockBadge quantity={part.quantity} minStock={part.minStock} />
+              <span class="mr-2 font-semibold">{part.quantity}</span><StockBadge quantity={part.quantity} minStock={part.minStock} />
             {:else}
               <span class="badge bg-slate-200 text-slate-700">Désactivée</span>
             {/if}
           </td>
-          <td>{part.location ?? ''}</td>
           {#if canEdit || canDelete}
-            <td class="space-x-1 text-right whitespace-nowrap">
+            <td class="text-right whitespace-nowrap">
               {#if canEdit}
-                <button class="btn" type="button" onclick={() => openForm(part)}>Modifier</button>
+                <button class="btn btn-ghost" type="button" onclick={() => openForm(part)}>Modifier</button>
               {/if}
               {#if canDelete}
-                <button class="btn" type="button" onclick={() => toggleActive(part)}>
+                <button class="btn btn-ghost text-slate-500" type="button" onclick={() => toggleActive(part)}>
                   {part.active ? 'Désactiver' : 'Réactiver'}
                 </button>
               {/if}
@@ -396,7 +467,7 @@
           {/if}
         </tr>
       {:else}
-        <tr><td colspan="10" class="py-6 text-center text-slate-500">Aucune pièce trouvée.</td></tr>
+        <tr><td colspan="8" class="py-10 text-center text-slate-500">Aucune pièce trouvée.</td></tr>
       {/each}
     </tbody>
   </table>
@@ -406,37 +477,42 @@
 {#if editing}
   <Modal title={editing === 'new' ? 'Nouvelle pièce' : `Modifier « ${editing.reference} »`} onclose={() => (editing = null)}>
     <form onsubmit={save}>
-      <div class="grid grid-cols-2 gap-4">
+      {#if editing === 'new'}
+        <p class="text-sm text-slate-500">Choisissez la catégorie, la marque et la marque de moto : la référence est créée automatiquement.</p>
+      {/if}
+      <div class="mt-4 grid grid-cols-3 gap-3">
         <div>
-          <label class="label" for="p-ref">Référence</label>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input id="p-ref" class="input" type="text" maxlength="60" autofocus required bind:value={form.reference} />
+          <CatalogSelect id="p-category" label="Catégorie" newLabel="Nouvelle catégorie" options={categories.map((c) => c.name)} required={editing === 'new'} bind:value={form.category} />
         </div>
         <div>
-          <label class="label" for="p-barcode">Code-barres (facultatif)</label>
-          <input id="p-barcode" class="input" type="text" bind:value={form.barcode} />
+          <CatalogSelect id="p-brand" label="Marque" newLabel="Nouvelle marque" options={brands.map((b) => b.name)} required={editing === 'new'} bind:value={form.brand} />
         </div>
+        <div>
+          <CatalogSelect id="p-moto" label="Marque de moto" newLabel="Nouvelle marque de moto" options={motoBrands.map((m) => m.name)} required={editing === 'new'} bind:value={form.motoBrand} />
+        </div>
+      </div>
+
+      {#if editing === 'new'}
+        <div class="mt-4 flex items-center justify-between rounded-xl bg-indigo-50 px-4 py-3">
+          <span class="text-sm text-indigo-900">Référence</span>
+          <span class="font-mono text-lg font-semibold tracking-wider text-indigo-700">{referencePreview || '—'}</span>
+        </div>
+      {/if}
+
+      <div class="mt-4 grid grid-cols-2 gap-4">
         <div class="col-span-2">
-          <label class="label" for="p-name">Désignation</label>
+          <label class="label" for="p-name">Nom de la pièce</label>
           <input id="p-name" class="input" type="text" maxlength="200" required bind:value={form.name} />
         </div>
-        <div>
-          <label class="label" for="p-brand">Marque</label>
-          <input id="p-brand" class="input" type="text" list="brand-list" bind:value={form.brand} />
-          <datalist id="brand-list">
-            {#each brands as brand (brand.id)}<option value={brand.name}></option>{/each}
-          </datalist>
-        </div>
-        <div>
-          <label class="label" for="p-category">Catégorie</label>
-          <input id="p-category" class="input" type="text" list="category-list" bind:value={form.category} />
-          <datalist id="category-list">
-            {#each categories as category (category.id)}<option value={category.name}></option>{/each}
-          </datalist>
-        </div>
-        <div class="col-span-2">
-          <label class="label" for="p-models">Modèles de moto compatibles</label>
-          <input id="p-models" class="input" type="text" placeholder="Yamaha YBR 125, Honda CG 125" bind:value={form.compatibleModels} />
+        {#if editing !== 'new'}
+          <div>
+            <label class="label" for="p-ref">Référence</label>
+            <input id="p-ref" class="input font-mono" type="text" maxlength="60" required bind:value={form.reference} />
+          </div>
+        {/if}
+        <div class={editing === 'new' ? 'col-span-2' : ''}>
+          <label class="label" for="p-models">Modèles compatibles (facultatif)</label>
+          <input id="p-models" class="input" type="text" placeholder="YBR 125, CG 125" bind:value={form.compatibleModels} />
         </div>
         {#if canSeePurchase}
           <div>
@@ -448,27 +524,23 @@
           <label class="label" for="p-sell">
             Prix de vente {$settings?.vatEnabled ? $settings.priceMode : ''} ({$settings?.currencySymbol})
           </label>
-          <input id="p-sell" class="input" type="text" inputmode="decimal" disabled={!canEditSell} bind:value={form.sellPrice} />
+          <input id="p-sell" class="input" type="text" inputmode="decimal" disabled={!canEditSell} placeholder={purchaseTtc} bind:value={form.sellPrice} />
           <p class="mt-1 text-xs text-slate-500">
-            {canEditSell ? otherPrice : 'Votre profil ne peut pas modifier les prix de vente.'}
+            {#if !canEditSell}
+              Votre profil ne peut pas modifier les prix de vente.
+            {:else if $settings?.vatEnabled}
+              TVA {formatPercent(editing !== 'new' ? editing.vatRatePercent : (vatRate?.ratePercent ?? 0))} {otherPrice ? `· ${otherPrice}` : ''}
+            {/if}
           </p>
-        </div>
-        <div>
-          <label class="label" for="p-vat">Taux de TVA</label>
-          <select id="p-vat" class="input" required bind:value={form.vatRateId}>
-            {#each rateChoices as rate (rate.id)}
-              <option value={rate.id}>{rate.name} ({formatPercent(rate.ratePercent)})</option>
-            {/each}
-          </select>
-          {#if rateChoices.length === 0}
-            <p class="mt-1 text-xs text-red-700">Créez d'abord un taux dans Paramètres &gt; TVA et réglages.</p>
+          {#if $settings?.vatEnabled && !vatRate}
+            <p class="mt-1 text-xs text-red-700">Fixez d'abord le taux de TVA dans Paramètres &gt; TVA et devise.</p>
           {/if}
         </div>
         <div>
           <label class="label" for="p-qty">{editing === 'new' ? 'Stock initial' : 'Quantité en stock'}</label>
           <input id="p-qty" class="input" type="number" min="0" step="1" disabled={editing !== 'new'} bind:value={form.quantity} />
           {#if editing !== 'new'}
-            <p class="mt-1 text-xs text-slate-500">Le stock se modifie par un achat, une vente ou un ajustement.</p>
+            <p class="mt-1 text-xs text-slate-500">Se modifie par un achat, une vente ou un ajustement.</p>
           {/if}
         </div>
         <div>
@@ -476,8 +548,12 @@
           <input id="p-min" class="input" type="number" min="0" step="1" bind:value={form.minStock} />
         </div>
         <div>
-          <label class="label" for="p-location">Emplacement (étagère, rayon)</label>
-          <input id="p-location" class="input" type="text" bind:value={form.location} />
+          <label class="label" for="p-location">Emplacement</label>
+          <input id="p-location" class="input" type="text" placeholder="Étagère, rayon" bind:value={form.location} />
+        </div>
+        <div>
+          <label class="label" for="p-barcode">Code-barres</label>
+          <input id="p-barcode" class="input" type="text" bind:value={form.barcode} />
         </div>
       </div>
 
@@ -519,4 +595,9 @@
       </button>
     </div>
   </Modal>
+{/if}
+</div>
+
+{#if labelParts}
+  <LabelPrinter parts={labelParts} onclose={() => (labelParts = null)} />
 {/if}

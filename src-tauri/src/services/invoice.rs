@@ -7,15 +7,10 @@ pub struct InvoiceLine {
     pub reference: String,
     pub name: String,
     pub quantity: i64,
-    pub unit_price_ht: i64,
-    pub vat_rate_percent: f64,
-    pub total_ht: i64,
-}
-
-pub struct InvoiceVatLine {
-    pub rate_percent: f64,
-    pub base_ht: i64,
-    pub vat: i64,
+    /// Prix de vente unitaire, avant remise.
+    pub unit_price: i64,
+    /// Total de la ligne, remise déduite.
+    pub total: i64,
 }
 
 pub struct InvoiceData {
@@ -31,11 +26,7 @@ pub struct InvoiceData {
     pub discount_percent: f64,
     pub cancelled: bool,
     pub lines: Vec<InvoiceLine>,
-    pub total_ht: i64,
-    pub total_vat: i64,
-    pub total_ttc: i64,
-    /// Détail de la TVA par taux ; vide si le magasin n'est pas assujetti.
-    pub vat_lines: Vec<InvoiceVatLine>,
+    pub total: i64,
     pub currency_symbol: String,
     pub currency_decimals: u32,
 }
@@ -53,26 +44,21 @@ const BOTTOM: f32 = PAGE_HEIGHT - 60.0;
 
 // Bords droits des colonnes chiffrées.
 const COL_QTY: f32 = 345.0;
-const COL_UNIT: f32 = 425.0;
-const COL_VAT: f32 = 475.0;
+const COL_UNIT: f32 = 450.0;
 const COL_TOTAL: f32 = RIGHT;
 
-fn table_header(pdf: &mut Pdf, y: f32, with_vat: bool) -> f32 {
+fn table_header(pdf: &mut Pdf, y: f32) -> f32 {
     pdf.text(LEFT, y, 9.0, Font::Bold, "Référence");
     pdf.text(LEFT + 90.0, y, 9.0, Font::Bold, "Désignation");
     pdf.text_right(COL_QTY, y, 9.0, true, "Qté");
-    pdf.text_right(COL_UNIT, y, 9.0, true, if with_vat { "P.U. HT" } else { "P.U." });
-    if with_vat {
-        pdf.text_right(COL_VAT, y, 9.0, true, "TVA");
-    }
-    pdf.text_right(COL_TOTAL, y, 9.0, true, if with_vat { "Total HT" } else { "Total" });
+    pdf.text_right(COL_UNIT, y, 9.0, true, "Prix de vente");
+    pdf.text_right(COL_TOTAL, y, 9.0, true, "Total");
     pdf.line(LEFT, y + 5.0, RIGHT, y + 5.0, 0.8);
     y + 20.0
 }
 
 pub fn render(data: &InvoiceData) -> Vec<u8> {
     let money = |amount: i64| format_amount(amount, data.currency_decimals);
-    let with_vat = !data.vat_lines.is_empty();
     let mut pdf = Pdf::new();
 
     // En-tête : magasin à gauche, facture à droite.
@@ -100,26 +86,23 @@ pub fn render(data: &InvoiceData) -> Vec<u8> {
         y += 22.0;
     }
 
-    y = table_header(&mut pdf, y, with_vat);
+    y = table_header(&mut pdf, y);
     for line in &data.lines {
         if y > BOTTOM {
             pdf.add_page();
-            y = table_header(&mut pdf, 60.0, with_vat);
+            y = table_header(&mut pdf, 60.0);
         }
         pdf.text(LEFT, y, 9.0, Font::Regular, &truncate(&line.reference, 16));
         pdf.text(LEFT + 90.0, y, 9.0, Font::Regular, &truncate(&line.name, 36));
         pdf.text_right(COL_QTY, y, 9.0, false, &line.quantity.to_string());
-        pdf.text_right(COL_UNIT, y, 9.0, false, &money(line.unit_price_ht));
-        if with_vat {
-            pdf.text_right(COL_VAT, y, 9.0, false, &format_percent(line.vat_rate_percent));
-        }
-        pdf.text_right(COL_TOTAL, y, 9.0, false, &money(line.total_ht));
+        pdf.text_right(COL_UNIT, y, 9.0, false, &money(line.unit_price));
+        pdf.text_right(COL_TOTAL, y, 9.0, false, &money(line.total));
         y += 16.0;
     }
     pdf.line(LEFT, y - 6.0, RIGHT, y - 6.0, 0.8);
 
     // Totaux : gardés ensemble sur une même page.
-    let needed = 60.0 + 16.0 * data.vat_lines.len() as f32;
+    let needed = 60.0;
     if y + needed > BOTTOM + 30.0 {
         pdf.add_page();
         y = 60.0;
@@ -131,42 +114,18 @@ pub fn render(data: &InvoiceData) -> Vec<u8> {
         pdf.text_right(COL_TOTAL, y, 10.0, false, &format_percent(data.discount_percent));
         y += 16.0;
     }
-    if with_vat {
-        pdf.text(label_x, y, 10.0, Font::Regular, "Total HT");
-        pdf.text_right(COL_TOTAL, y, 10.0, false, &money(data.total_ht));
-        y += 16.0;
-        for vat in &data.vat_lines {
-            pdf.text(
-                label_x,
-                y,
-                10.0,
-                Font::Regular,
-                &format!("TVA {} sur {}", format_percent(vat.rate_percent), money(vat.base_ht)),
-            );
-            pdf.text_right(COL_TOTAL, y, 10.0, false, &money(vat.vat));
-            y += 16.0;
-        }
-        if data.vat_lines.len() > 1 {
-            pdf.text(label_x, y, 10.0, Font::Regular, "Total TVA");
-            pdf.text_right(COL_TOTAL, y, 10.0, false, &money(data.total_vat));
-            y += 16.0;
-        }
-    }
     pdf.line(label_x, y - 8.0, RIGHT, y - 8.0, 0.8);
     y += 6.0;
-    pdf.text(label_x, y, 12.0, Font::Bold, if with_vat { "Total TTC" } else { "Total" });
+    pdf.text(label_x, y, 12.0, Font::Bold, "Total");
     pdf.text_right(
         COL_TOTAL,
         y,
         12.0,
         true,
-        &format!("{} {}", money(data.total_ttc), data.currency_symbol),
+        &format!("{} {}", money(data.total), data.currency_symbol),
     );
     y += 28.0;
     pdf.text(LEFT, y, 10.0, Font::Regular, &format!("Mode de paiement : {}", data.payment_method));
-    if !with_vat {
-        pdf.text(LEFT, y + 16.0, 9.0, Font::Regular, "TVA non applicable.");
-    }
 
     pdf.finish()
 }
@@ -189,39 +148,28 @@ mod tests {
             discount_percent: 5.0,
             cancelled: false,
             lines: vec![
-                InvoiceLine { reference: "BG-CR7".into(), name: "Bougie CR7HSA".into(), quantity: 2, unit_price_ht: 10_000, vat_rate_percent: 19.0, total_ht: 19_000 },
-                InvoiceLine { reference: "HU-1L".into(), name: "Huile 10W40".into(), quantity: 1, unit_price_ht: 20_000, vat_rate_percent: 7.0, total_ht: 19_000 },
+                InvoiceLine { reference: "BG-CR7".into(), name: "Bougie CR7HSA".into(), quantity: 2, unit_price: 11_900, total: 22_610 },
+                InvoiceLine { reference: "HU-1L".into(), name: "Huile 10W40".into(), quantity: 1, unit_price: 21_400, total: 20_330 },
             ],
-            total_ht: 38_000,
-            total_vat: 4_940,
-            total_ttc: 42_940,
-            vat_lines: vec![
-                InvoiceVatLine { rate_percent: 7.0, base_ht: 19_000, vat: 1_330 },
-                InvoiceVatLine { rate_percent: 19.0, base_ht: 19_000, vat: 3_610 },
-            ],
+            total: 42_940,
             currency_symbol: "DT".into(),
             currency_decimals: 3,
         }
     }
 
-    /// Validation de l'étape 6 : la facture porte le total HT, la TVA par taux et le TTC.
+    /// La facture ne montre que les prix de vente et le total, sans HT ni TVA.
     #[test]
-    fn invoice_shows_total_ht_vat_per_rate_and_ttc() {
+    fn invoice_shows_sale_prices_and_total_only() {
         let bytes = render(&sample());
         assert!(bytes.starts_with(b"%PDF-1.4"));
         for expected in [
             "Moto Pièces Karoui",
             "N° FAC-000042",
             "Nom sur la facture : Garage Ben Ali",
-            "Total HT",
-            "(38,000)",
-            "TVA 7 % sur 19,000",
-            "(1,330)",
-            "TVA 19 % sur 19,000",
-            "(3,610)",
-            "Total TVA",
-            "(4,940)",
-            "Total TTC",
+            "Prix de vente",
+            "(11,900)",
+            "(22,610)",
+            "(Total)",
             "(42,940 DT)",
             "Remise appliquée",
             "(5 %)",
@@ -230,28 +178,21 @@ mod tests {
             assert!(contains(&bytes, expected), "texte absent de la facture : {expected}");
         }
         assert!(!contains(&bytes, "ANNULÉE"));
+        assert!(!contains(&bytes, "TVA") && !contains(&bytes, "HT") && !contains(&bytes, "TTC"));
     }
 
     #[test]
-    fn invoice_without_vat_has_no_vat_line() {
+    fn cancelled_invoice_says_so() {
         let mut data = sample();
-        data.vat_lines.clear();
-        data.total_vat = 0;
-        data.total_ttc = data.total_ht;
         data.cancelled = true;
-        let bytes = render(&data);
-        assert!(!contains(&bytes, "Total HT"));
-        assert!(!contains(&bytes, "TVA 19"));
-        assert!(contains(&bytes, "TVA non applicable."));
-        assert!(contains(&bytes, "(38,000 DT)"));
-        assert!(contains(&bytes, "FACTURE ANNULÉE"));
+        assert!(contains(&render(&data), "FACTURE ANNULÉE"));
     }
 
     #[test]
     fn long_invoices_continue_on_following_pages() {
         let mut data = sample();
         data.lines = (0..120)
-            .map(|i| InvoiceLine { reference: format!("R{i}"), name: format!("Pièce {i}"), quantity: 1, unit_price_ht: 1_000, vat_rate_percent: 19.0, total_ht: 1_000 })
+            .map(|i| InvoiceLine { reference: format!("R{i}"), name: format!("Pièce {i}"), quantity: 1, unit_price: 1_000, total: 1_000 })
             .collect();
         let bytes = render(&data);
         assert!(contains(&bytes, "/Count 3"));

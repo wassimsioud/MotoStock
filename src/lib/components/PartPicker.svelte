@@ -8,7 +8,7 @@
 
   let {
     onpick,
-    placeholder = 'Rechercher une pièce : référence, désignation, marque, modèle ou code-barres',
+    placeholder = 'Rechercher une pièce : référence, nom, catégorie ou code-barres',
     autofocus = false
   }: { onpick: (part: Part) => void; placeholder?: string; autofocus?: boolean } = $props();
 
@@ -104,7 +104,7 @@
           <button
             type="button"
             class="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm {index === highlighted
-              ? 'bg-blue-50'
+              ? 'bg-indigo-50'
               : 'hover:bg-slate-50'}"
             onmousedown={(e) => e.preventDefault()}
             onclick={() => pick(part)}
@@ -115,7 +115,10 @@
               {#if part.brandName}<span class="ml-1 text-slate-500">· {part.brandName}</span>{/if}
             </span>
             <span class="text-right whitespace-nowrap">
-              <span>{formatMoney(part.sellPrice, $settings)}</span>
+              {#if part.purchasePrice !== null}
+                <span class="mr-3 text-slate-500">Achat : {formatMoney(part.purchasePrice, $settings)}</span>
+              {/if}
+              <span class="font-medium">Vente : {formatMoney(part.sellPrice, $settings)}</span>
               <span class="ml-3 {part.quantity <= 0 ? 'font-semibold text-red-700' : 'text-slate-500'}">
                 Stock : {part.quantity}
               </span>

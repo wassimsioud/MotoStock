@@ -31,6 +31,17 @@ La vente est enregistrée, le stock est diminué, et la facture s'affiche :
 - **Imprimer la facture** : facture au format A4 ;
 - **Enregistrer la facture en PDF** : crée un fichier PDF à l'endroit de votre choix.
 
+### Facture ouverte : le client paie plus tard
+
+1. Dans **Nouvelle vente**, ajoutez les pièces, écrivez le nom du client, puis **Garder ouverte**.
+   Ou bien **Factures ouvertes**, puis **Ouvrir une facture**.
+2. La facture reste dans **Factures ouvertes**. Ajoutez-y des pièces quand le client revient : elles
+   sortent du stock tout de suite, au prix du jour où elles sont ajoutées.
+3. Quand le client paie, ouvrez la facture, puis **Encaisser et imprimer**. Elle reçoit son numéro,
+   passe dans les ventes du jour et l'impression se lance.
+
+**Annuler la facture ouverte** remet toutes les pièces en stock.
+
 ### Retrouver une vente, réimprimer
 
 **Menu : Historique des ventes.** Cherchez par numéro de facture, par nom ou par dates, puis
@@ -59,6 +70,16 @@ l'historique avec la mention « annulée ».
 
 Le stock d'une pièce ne se change pas dans sa fiche : il bouge par un achat, une vente, un retour
 ou un ajustement.
+
+### Imprimer des étiquettes de prix
+
+1. Dans **Pièces**, cochez les pièces voulues, puis **Imprimer les étiquettes**.
+2. Choisissez la taille (40 × 20 mm par défaut) et le papier : feuille (étiquettes côte à côte, à
+   découper ; A4 ou autre format choisi dans la fenêtre d'impression) ou imprimante à étiquettes.
+3. Indiquez le nombre d'étiquettes par pièce (**Selon le stock** en met une par unité), puis **Imprimer**.
+
+Chaque étiquette porte le nom, la marque, la référence et le prix de vente. Avec une imprimante à
+étiquettes, réglez dans Windows la même taille de papier que celle choisie ici.
 
 ### Importer un catalogue
 
@@ -128,7 +149,7 @@ Chaque tableau s'exporte en **CSV**, **Excel** ou **PDF**.
 - Quand vous changez le pourcentage d'un taux utilisé, MotoStock indique combien de pièces sont
   concernées et demande confirmation. **Les factures déjà émises ne changent jamais.**
 - Indiquez si vos prix sont saisis HT ou TTC. MotoStock calcule l'autre valeur.
-- Si le magasin n'est pas assujetti à la TVA, décochez la case : les factures n'ont plus de ligne TVA.
+- Si le magasin n'est pas assujetti à la TVA, décochez la case. Les factures n'affichent jamais la TVA : seulement les prix de vente et le total.
 
 ### Magasin et factures
 

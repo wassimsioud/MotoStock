@@ -16,7 +16,7 @@
   aria-modal="true"
   aria-label={title}
 >
-  <div class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+  <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
     <h2 class="text-lg font-semibold">{title}</h2>
     <div class="mt-4">
       {@render children()}

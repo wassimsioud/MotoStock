@@ -10,10 +10,10 @@
 //! Permissions : `sales.create` (vendre), `sales.discount` (remise, dans la
 //! limite du profil), `sales.return` (retour), `sales.cancel` (annulation).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -21,7 +21,7 @@ use super::{activity, settings, store};
 use crate::auth::permissions;
 use crate::auth::session::{self, CurrentUser};
 use crate::error::{AppError, AppResult};
-use crate::services::invoice::{self, InvoiceData, InvoiceLine, InvoiceVatLine};
+use crate::services::invoice::{self, InvoiceData, InvoiceLine};
 use crate::services::vat::{self, percent_to_hundredths, round_percent, LineInput, Totals, VatSummary};
 use crate::state::AppState;
 
@@ -97,7 +97,7 @@ struct ComputedLine {
     purchase_price: i64,
 }
 
-struct Computed {
+pub(super) struct Computed {
     lines: Vec<ComputedLine>,
     totals: Totals,
     discount_percent: f64,
@@ -105,7 +105,15 @@ struct Computed {
 }
 
 /// Valide une vente et calcule ses montants, sans rien enregistrer.
-fn compute(conn: &Connection, actor: &CurrentUser, input: &SaleInput) -> AppResult<Computed> {
+///
+/// `held` : prix convenus (vente, achat) par pièce d'une facture ouverte. Ces
+/// pièces sont déjà sorties du stock : ni le stock ni l'état ne sont revérifiés.
+pub(super) fn compute(
+    conn: &Connection,
+    actor: &CurrentUser,
+    input: &SaleInput,
+    held: Option<&HashMap<i64, (i64, i64)>>,
+) -> AppResult<Computed> {
     if input.items.is_empty() {
         return Err(AppError::Validation("Ajoutez au moins une pièce à la vente.".into()));
     }
@@ -165,11 +173,13 @@ fn compute(conn: &Connection, actor: &CurrentUser, input: &SaleInput) -> AppResu
         let Some((reference, name, sell_price, purchase_price, in_stock, active, rate)) = part else {
             return Err(AppError::Validation("Une pièce de la vente est introuvable.".into()));
         };
-        if active == 0 {
+        let agreed = held.and_then(|h| h.get(&part_id)).copied();
+        let (sell_price, purchase_price) = agreed.unwrap_or((sell_price, purchase_price));
+        if agreed.is_none() && active == 0 {
             return Err(AppError::Validation(format!("La pièce « {reference} » est désactivée.")));
         }
         // Contrôle du stock disponible : une vente ne rend jamais le stock négatif.
-        if quantity > in_stock {
+        if agreed.is_none() && quantity > in_stock {
             return Err(AppError::Validation(format!(
                 "Stock insuffisant pour « {reference} » ({name}) : {} disponible(s), {quantity} demandé(s).",
                 in_stock.max(0)
@@ -195,8 +205,11 @@ fn compute(conn: &Connection, actor: &CurrentUser, input: &SaleInput) -> AppResu
 /// Calcule les montants d'un panier, pour l'écran de caisse.
 pub fn preview(conn: &Connection, session: Option<i64>, input: &SaleInput) -> AppResult<SalePreview> {
     let actor = session::authorize(conn, session, permissions::SALES_CREATE)?;
-    let computed = compute(conn, &actor, input)?;
-    Ok(SalePreview {
+    Ok(to_preview(compute(conn, &actor, input, None)?))
+}
+
+pub(super) fn to_preview(computed: Computed) -> SalePreview {
+    SalePreview {
         lines: computed
             .lines
             .iter()
@@ -217,7 +230,7 @@ pub fn preview(conn: &Connection, session: Option<i64>, input: &SaleInput) -> Ap
         total_vat: computed.totals.total_vat,
         total_ttc: computed.totals.total_ttc,
         vat_by_rate: computed.totals.vat_by_rate,
-    })
+    }
 }
 
 /// Enregistre une vente. Renvoie son identifiant.
@@ -226,8 +239,22 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &SaleInput) ->
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // Le calcul est fait dans la transaction : le stock lu est celui qui sera modifié.
-    let computed = compute(&tx, &actor, input)?;
-    let invoice_number = store::next_invoice_number(&tx)?;
+    let computed = compute(&tx, &actor, input, None)?;
+    let sale_id = record(&tx, &actor, &computed, &input.payment_method, true)?;
+    tx.commit()?;
+    Ok(sale_id)
+}
+
+/// Écrit une vente calculée par `compute`. `move_stock` est faux pour une
+/// facture ouverte, dont les pièces sont déjà sorties du stock.
+pub(super) fn record(
+    tx: &Transaction,
+    actor: &CurrentUser,
+    computed: &Computed,
+    payment_method: &str,
+    move_stock: bool,
+) -> AppResult<i64> {
+    let invoice_number = store::next_invoice_number(tx)?;
 
     tx.execute(
         "INSERT INTO sales (invoice_number, date, total_ht, total_vat, total_ttc, discount_percent,
@@ -239,7 +266,7 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &SaleInput) ->
             computed.totals.total_vat,
             computed.totals.total_ttc,
             computed.discount_percent,
-            input.payment_method,
+            payment_method,
             computed.buyer_label,
             actor.id,
         ],
@@ -262,6 +289,9 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &SaleInput) ->
                 totals.ht,
             ],
         )?;
+        if !move_stock {
+            continue;
+        }
         tx.execute(
             "UPDATE parts SET quantity = quantity - ?2 WHERE id = ?1",
             [line.part_id, line.quantity],
@@ -272,7 +302,6 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &SaleInput) ->
             rusqlite::params![line.part_id, -line.quantity, format!("Vente {invoice_number}"), sale_id, actor.id],
         )?;
     }
-    tx.commit()?;
     Ok(sale_id)
 }
 
@@ -310,6 +339,8 @@ pub struct SaleItem {
     pub quantity: i64,
     /// Prix unitaire hors taxes, avant remise.
     pub unit_price_ht: i64,
+    /// Prix de vente unitaire, avant remise (celui de la facture).
+    pub unit_price_ttc: i64,
     pub vat_rate_percent: f64,
     pub vat_amount: i64,
     /// Total hors taxes de la ligne, remise déduite.
@@ -397,6 +428,15 @@ pub fn list(
     Ok(SalePage { items, total })
 }
 
+/// Prix de vente unitaire avant remise, retrouvé à partir du total de la ligne :
+/// plus exact que le prix HT arrondi auquel on rajouterait la TVA.
+fn unit_price_ttc(total_ttc: i64, quantity: i64, discount_percent: f64, unit_price_ht: i64, vat_rate: f64) -> i64 {
+    if discount_percent >= 100.0 {
+        return (unit_price_ht as f64 * (1.0 + vat_rate / 100.0)).round() as i64;
+    }
+    (total_ttc as f64 / (quantity as f64 * (1.0 - discount_percent / 100.0))).round() as i64
+}
+
 /// Charge une vente complète. Usage interne : permission vérifiée par l'appelant.
 fn load_detail(conn: &Connection, id: i64) -> AppResult<SaleDetail> {
     let mut sale = conn
@@ -435,6 +475,7 @@ fn load_detail(conn: &Connection, id: i64) -> AppResult<SaleDetail> {
                 (SELECT COALESCE(SUM(r.quantity), 0) FROM returns r WHERE r.sale_id = i.sale_id AND r.part_id = i.part_id)
          FROM sale_items i JOIN parts p ON p.id = i.part_id WHERE i.sale_id = ?1 ORDER BY i.id",
     )?;
+    let discount_percent = sale.discount_percent;
     sale.items = stmt
         .query_map([id], |r| {
             let (vat_amount, total_ht): (i64, i64) = (r.get(6)?, r.get(7)?);
@@ -444,6 +485,7 @@ fn load_detail(conn: &Connection, id: i64) -> AppResult<SaleDetail> {
                 name: r.get(2)?,
                 quantity: r.get(3)?,
                 unit_price_ht: r.get(4)?,
+                unit_price_ttc: unit_price_ttc(total_ht + vat_amount, r.get(3)?, discount_percent, r.get(4)?, r.get(5)?),
                 vat_rate_percent: r.get(5)?,
                 vat_amount,
                 total_ht,
@@ -619,7 +661,7 @@ pub fn invoice_pdf(conn: &Connection, session: Option<i64>, id: i64) -> AppResul
         |r| r.get(0),
     )?;
     let data = InvoiceData {
-        store_name: if store.name.is_empty() { "MotoStock".into() } else { store.name },
+        store_name: if store.name.is_empty() { "NoomenCycle".into() } else { store.name },
         store_address: store.address,
         store_phone: store.phone,
         invoice_number: sale.invoice_number,
@@ -636,19 +678,11 @@ pub fn invoice_pdf(conn: &Connection, session: Option<i64>, id: i64) -> AppResul
                 reference: item.reference.clone(),
                 name: item.name.clone(),
                 quantity: item.quantity,
-                unit_price_ht: item.unit_price_ht,
-                vat_rate_percent: item.vat_rate_percent,
-                total_ht: item.total_ht,
+                unit_price: item.unit_price_ttc,
+                total: item.total_ttc,
             })
             .collect(),
-        total_ht: sale.total_ht,
-        total_vat: sale.total_vat,
-        total_ttc: sale.total_ttc,
-        vat_lines: sale
-            .vat_by_rate
-            .iter()
-            .map(|v| InvoiceVatLine { rate_percent: v.rate_percent, base_ht: v.base_ht, vat: v.vat })
-            .collect(),
+        total: sale.total_ttc,
         currency_symbol: settings.currency_symbol,
         currency_decimals: settings.currency_decimals as u32,
     };
@@ -910,6 +944,11 @@ mod tests {
         let detail = get(&f.t.conn, owner, id).unwrap();
         assert_eq!((detail.total_ht, detail.total_vat, detail.total_ttc), (20_000, 3_800, 23_800));
         assert_eq!(detail.items[0].unit_price_ht, 10_000);
+        assert_eq!(detail.items[0].unit_price_ttc, 11_900);
+
+        // Même avec une remise, la facture montre le prix de vente de la pièce.
+        let id = create(&mut f.t.conn, owner, &sale(&[(f.plugs, 3)], 5.0)).unwrap();
+        assert_eq!(get(&f.t.conn, owner, id).unwrap().items[0].unit_price_ttc, 11_900);
     }
 
     #[test]
@@ -923,7 +962,8 @@ mod tests {
         assert_eq!((detail.total_ht, detail.total_vat, detail.total_ttc), (20_000, 0, 20_000));
         assert!(detail.vat_by_rate.is_empty(), "aucune ligne TVA sur la facture");
         let bytes = invoice_pdf(&f.t.conn, owner, id).unwrap();
-        assert!(contains(&bytes, "TVA non applicable."));
+        assert!(!contains(&bytes, "TVA"));
+        assert!(contains(&bytes, "NoomenCycle"));
     }
 
     /// Critère 14.3 : changer un taux après coup n'altère pas la facture émise.
@@ -1065,17 +1105,15 @@ mod tests {
             "Moto Pièces Karoui",
             "N° FAC-000001",
             "Garage Ben Ali",
-            "(40,000)",
-            "TVA 7 % sur 20,000",
-            "(1,400)",
-            "TVA 19 % sur 20,000",
-            "(3,800)",
-            "(5,200)",
+            "(11,900)",
+            "(23,800)",
+            "(21,400)",
             "(45,200 DT)",
             "Vendeur : patron",
         ] {
             assert!(contains(&bytes, expected), "texte absent de la facture : {expected}");
         }
+        assert!(!contains(&bytes, "TVA") && !contains(&bytes, "HT"));
     }
 
     // --- Test de coupure (section 16.5) --------------------------------------
