@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::auth::session::CurrentUser;
 use crate::auth::{permissions, session};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -110,6 +111,32 @@ pub fn set_active(conn: &Connection, session: Option<i64>, id: i64, active: bool
         return Err(AppError::Validation("Fournisseur introuvable.".into()));
     }
     Ok(())
+}
+
+/// Vrai si ce profil peut voir et choisir les fournisseurs.
+pub(super) fn can_see(actor: &CurrentUser) -> bool {
+    actor.has(permissions::SUPPLIERS_MANAGE) || actor.has(permissions::PURCHASES_MANAGE)
+}
+
+/// Fournisseur portant ce nom, créé s'il n'existe pas (`suppliers.manage`). Usage interne.
+pub(super) fn find_or_create(conn: &Connection, actor: &CurrentUser, name: &str) -> AppResult<i64> {
+    let name = validate_name(name)?;
+    if !can_see(actor) {
+        actor.require(permissions::SUPPLIERS_MANAGE)?;
+    }
+    let found: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM suppliers WHERE name = ?1 COLLATE NOCASE ORDER BY active DESC, id LIMIT 1",
+            [name],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = found {
+        return Ok(id);
+    }
+    actor.require(permissions::SUPPLIERS_MANAGE)?;
+    conn.execute("INSERT INTO suppliers (name) VALUES (?1)", [name])?;
+    Ok(conn.last_insert_rowid())
 }
 
 /// Nom d'un fournisseur actif, ou erreur. Usage interne.

@@ -65,6 +65,8 @@ l'historique avec la mention « annulée ».
 - **Filtrer** par catégorie, marque ou état du stock (normal, faible, rupture).
 - **Nouvelle pièce** : référence et désignation sont obligatoires. La marque et la catégorie se
   tapent directement ; elles sont créées si elles n'existent pas.
+- **Fournisseur** : choisissez-le dans la fiche, ou laissez MotoStock le remplir à chaque achat. Il se
+  voit sous le nom de la pièce et se cherche dans la barre de recherche.
 - **Seuil minimum** : quand le stock atteint ce nombre, la pièce passe en « stock faible ».
 - **Désactiver** : la pièce n'est plus proposée à la vente mais reste dans l'historique.
 

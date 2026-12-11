@@ -171,8 +171,8 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &PurchaseInput
             rusqlite::params![purchase_id, item.part_id, item.quantity, item.unit_purchase_price],
         )?;
         tx.execute(
-            "UPDATE parts SET quantity = quantity + ?2 WHERE id = ?1",
-            [item.part_id, item.quantity],
+            "UPDATE parts SET quantity = quantity + ?2, supplier_id = ?3 WHERE id = ?1",
+            [item.part_id, item.quantity, input.supplier_id],
         )?;
         tx.execute(
             "INSERT INTO stock_movements (part_id, type, quantity, date, reason, ref_id, user_id)

@@ -11,6 +11,8 @@ export interface Part {
   categoryName: string | null;
   motoBrandId: number | null;
   motoBrandName: string | null;
+  /** null aussi si le profil ne gère ni les fournisseurs ni les achats. */
+  supplierName: string | null;
   compatibleModels: string | null;
   /** null si le profil n'a pas le droit de voir les prix d'achat. */
   purchasePrice: number | null;
@@ -33,6 +35,8 @@ export interface PartInput {
   brand: string | null;
   category: string | null;
   motoBrand: string | null;
+  /** Nom du fournisseur ; vide : aucun ; null : ne pas y toucher. */
+  supplier: string | null;
   compatibleModels: string | null;
   /** null : ne pas toucher au prix. */
   purchasePrice: number | null;

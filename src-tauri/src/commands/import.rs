@@ -291,6 +291,7 @@ pub fn import_rows(
                 brand: optional(Column::Brand),
                 category: optional(Column::Category),
                 moto_brand: None,
+                supplier: None,
                 compatible_models: optional(Column::Models),
                 purchase_price: amount(Column::PurchasePrice, "prix d'achat")?,
                 sell_price: amount(Column::SellPrice, "prix de vente")?,

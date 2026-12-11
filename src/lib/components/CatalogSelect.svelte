@@ -7,13 +7,17 @@
     options,
     newLabel,
     value = $bindable(''),
+    emptyLabel,
     required = false
   }: {
     id: string;
     label: string;
     options: string[];
-    newLabel: string;
+    /** Absent : pas de création de nouveau nom. */
+    newLabel?: string;
     value?: string;
+    /** Présent : le choix est facultatif et la liste peut rester vide. */
+    emptyLabel?: string;
     required?: boolean;
   } = $props();
 
@@ -45,10 +49,10 @@
   </div>
 {:else}
   <select {id} class="input" {required} {value} onchange={choose}>
-    <option value="" disabled>Choisir…</option>
+    <option value="" disabled={emptyLabel === undefined}>{emptyLabel ?? 'Choisir…'}</option>
     {#each options as option (option)}
       <option value={option}>{option}</option>
     {/each}
-    <option value={NEW}>＋ {newLabel}…</option>
+    {#if newLabel}<option value={NEW}>＋ {newLabel}…</option>{/if}
   </select>
 {/if}

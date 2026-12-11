@@ -23,6 +23,7 @@ pub const MIGRATIONS: &[Migration] = &[
     (3, include_str!("migrations/003_sale_item_total.sql")),
     (4, include_str!("migrations/004_moto_brands.sql")),
     (5, include_str!("migrations/005_open_invoices.sql")),
+    (6, include_str!("migrations/006_part_supplier.sql")),
 ];
 
 /// Version de schéma la plus récente connue de ce logiciel.

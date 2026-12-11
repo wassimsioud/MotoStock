@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehav
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{activity, catalog};
+use super::{activity, catalog, suppliers};
 use crate::auth::session::{self, CurrentUser};
 use crate::auth::permissions;
 use crate::error::{AppError, AppResult};
@@ -36,6 +36,10 @@ pub struct PartInput {
     /// Nom de la marque de moto ; créée si elle n'existe pas encore.
     #[serde(default)]
     pub moto_brand: Option<String>,
+    /// Nom du fournisseur ; créé s'il n'existe pas encore. Vide : aucun.
+    /// `None` : ne pas y toucher.
+    #[serde(default)]
+    pub supplier: Option<String>,
     pub compatible_models: Option<String>,
     /// `None` : ne pas toucher au prix (0 à la création).
     pub purchase_price: Option<i64>,
@@ -62,6 +66,9 @@ pub struct Part {
     pub category_name: Option<String>,
     pub moto_brand_id: Option<i64>,
     pub moto_brand_name: Option<String>,
+    /// Absents si le profil ne gère ni les fournisseurs ni les achats.
+    pub supplier_id: Option<i64>,
+    pub supplier_name: Option<String>,
     pub compatible_models: Option<String>,
     /// Absent si le profil n'a pas `prices.purchase.view`.
     pub purchase_price: Option<i64>,
@@ -109,11 +116,13 @@ pub struct VatOption {
 
 const SELECT_PART: &str = "SELECT p.id, p.reference, p.name, p.brand_id, b.name, p.category_id, c.name,
         p.compatible_models, p.purchase_price, p.sell_price, p.vat_rate_id, v.name, v.rate_percent,
-        p.quantity, p.min_stock, p.location, p.barcode, p.active, p.created_at, p.moto_brand_id, m.name
+        p.quantity, p.min_stock, p.location, p.barcode, p.active, p.created_at, p.moto_brand_id, m.name,
+        p.supplier_id, s.name
  FROM parts p
  LEFT JOIN brands b ON b.id = p.brand_id
  LEFT JOIN categories c ON c.id = p.category_id
  LEFT JOIN moto_brands m ON m.id = p.moto_brand_id
+ LEFT JOIN suppliers s ON s.id = p.supplier_id
  JOIN vat_rates v ON v.id = p.vat_rate_id";
 
 fn map_part(row: &Row, show_purchase_price: bool) -> rusqlite::Result<Part> {
@@ -127,6 +136,8 @@ fn map_part(row: &Row, show_purchase_price: bool) -> rusqlite::Result<Part> {
         category_name: row.get(6)?,
         moto_brand_id: row.get(19)?,
         moto_brand_name: row.get(20)?,
+        supplier_id: row.get(21)?,
+        supplier_name: row.get(22)?,
         compatible_models: row.get(7)?,
         purchase_price: if show_purchase_price { Some(row.get(8)?) } else { None },
         sell_price: row.get(9)?,
@@ -175,6 +186,7 @@ fn clean(text: &Option<String>) -> Option<String> {
 /// compatibles ou le code-barres.
 pub fn search(conn: &Connection, session: Option<i64>, query: &PartQuery) -> AppResult<PartPage> {
     let actor = session::authorize(conn, session, permissions::PARTS_VIEW)?;
+    let show_supplier = suppliers::can_see(&actor);
 
     let mut conditions: Vec<String> = Vec::new();
     let mut params: Vec<Box<dyn ToSql>> = Vec::new();
@@ -196,11 +208,13 @@ pub fn search(conn: &Connection, session: Option<i64>, query: &PartQuery) -> App
     for term in query.search.as_deref().unwrap_or("").split_whitespace().take(8) {
         params.push(Box::new(escape_like(term)));
         let n = params.len();
+        let by_supplier =
+            if show_supplier { format!(" OR s.name LIKE ?{n} ESCAPE '\\'") } else { String::new() };
         conditions.push(format!(
             "(p.reference LIKE ?{n} ESCAPE '\\' OR p.name LIKE ?{n} ESCAPE '\\' \
              OR c.name LIKE ?{n} ESCAPE '\\' OR b.name LIKE ?{n} ESCAPE '\\' \
              OR m.name LIKE ?{n} ESCAPE '\\' OR p.compatible_models LIKE ?{n} ESCAPE '\\' \
-             OR p.barcode LIKE ?{n} ESCAPE '\\')"
+             OR p.barcode LIKE ?{n} ESCAPE '\\'{by_supplier})"
         ));
     }
     let where_clause = if conditions.is_empty() {
@@ -215,7 +229,8 @@ pub fn search(conn: &Connection, session: Option<i64>, query: &PartQuery) -> App
             "SELECT COUNT(*) FROM parts p
              LEFT JOIN brands b ON b.id = p.brand_id
              LEFT JOIN categories c ON c.id = p.category_id
-             LEFT JOIN moto_brands m ON m.id = p.moto_brand_id{where_clause}"
+             LEFT JOIN moto_brands m ON m.id = p.moto_brand_id
+             LEFT JOIN suppliers s ON s.id = p.supplier_id{where_clause}"
         ),
         filter_params.as_slice(),
         |r| r.get(0),
@@ -232,10 +247,42 @@ pub fn search(conn: &Connection, session: Option<i64>, query: &PartQuery) -> App
     let mut stmt = conn.prepare(&format!(
         "{SELECT_PART}{where_clause} ORDER BY p.name, p.id LIMIT ?{limit_n} OFFSET ?{offset_n}"
     ))?;
-    let items = stmt
+    let mut items = stmt
         .query_map(all_params.as_slice(), |r| map_part(r, show_purchase))?
         .collect::<Result<Vec<_>, _>>()?;
+    if !show_supplier {
+        items.iter_mut().for_each(hide_supplier);
+    }
     Ok(PartPage { items, total })
+}
+
+fn hide_supplier(part: &mut Part) {
+    part.supplier_id = None;
+    part.supplier_name = None;
+}
+
+/// Enregistre le fournisseur saisi dans une fiche (voir [`PartInput::supplier`]).
+fn save_supplier(
+    tx: &Transaction,
+    actor: &CurrentUser,
+    part_id: i64,
+    wanted: &Option<String>,
+    current: Option<&str>,
+) -> AppResult<()> {
+    let Some(wanted) = wanted.as_deref().map(str::trim) else { return Ok(()) };
+    if wanted == current.unwrap_or("") {
+        return Ok(());
+    }
+    let supplier_id = if wanted.is_empty() {
+        if !suppliers::can_see(actor) {
+            actor.require(permissions::SUPPLIERS_MANAGE)?;
+        }
+        None
+    } else {
+        Some(suppliers::find_or_create(tx, actor, wanted)?)
+    };
+    tx.execute("UPDATE parts SET supplier_id = ?2 WHERE id = ?1", rusqlite::params![part_id, supplier_id])?;
+    Ok(())
 }
 
 fn fetch(conn: &Connection, id: i64, show_purchase: bool) -> AppResult<Part> {
@@ -246,7 +293,11 @@ fn fetch(conn: &Connection, id: i64, show_purchase: bool) -> AppResult<Part> {
 
 pub fn get(conn: &Connection, session: Option<i64>, id: i64) -> AppResult<Part> {
     let actor = session::authorize(conn, session, permissions::PARTS_VIEW)?;
-    fetch(conn, id, actor.has(permissions::PRICES_PURCHASE_VIEW))
+    let mut part = fetch(conn, id, actor.has(permissions::PRICES_PURCHASE_VIEW))?;
+    if !suppliers::can_see(&actor) {
+        hide_supplier(&mut part);
+    }
+    Ok(part)
 }
 
 /// Taux de TVA actifs, pour la fiche d'une pièce.
@@ -476,6 +527,7 @@ pub fn create(conn: &mut Connection, session: Option<i64>, input: &PartInput) ->
     };
     let vat_rate_id = resolve_vat_rate(&tx, input.vat_rate_id)?;
     let id = insert_part(&tx, actor.id, input, vat_rate_id, "Stock initial")?;
+    save_supplier(&tx, &actor, id, &input.supplier, None)?;
     tx.commit()?;
     Ok(id)
 }
@@ -534,6 +586,8 @@ pub fn update(conn: &mut Connection, session: Option<i64>, id: i64, input: &Part
             moto_brand_id,
         ],
     )?;
+
+    save_supplier(&tx, &actor, id, &input.supplier, before.supplier_name.as_deref())?;
 
     // Les changements de prix sont des opérations sensibles : ils sont tracés.
     let mut changes = Vec::new();
@@ -642,6 +696,47 @@ mod tests {
     use super::*;
     use crate::test_support::*;
     use std::time::Instant;
+
+    #[test]
+    fn a_part_carries_its_supplier() {
+        use crate::commands::purchases::{self, PurchaseInput, PurchaseItemInput};
+        let mut t = TestDb::new();
+        let owner = Some(t.owner);
+        t.add_rate("Normal", 19.0);
+        let id = create(&mut t.conn, owner, &PartInput { supplier: Some(" Moto Sud ".into()), ..input("R1", "P") }).unwrap();
+        let name = |t: &TestDb| get(&t.conn, owner, id).unwrap().supplier_name;
+        assert_eq!(name(&t).as_deref(), Some("Moto Sud"));
+
+        // Même nom : pas de doublon ; champ absent : inchangé ; vide : retiré.
+        update(&mut t.conn, owner, id, &PartInput { supplier: Some("moto sud".into()), ..input("R1", "P") }).unwrap();
+        assert_eq!(t.count("SELECT COUNT(*) FROM suppliers"), 1);
+        update(&mut t.conn, owner, id, &input("R1", "P")).unwrap();
+        assert_eq!(name(&t).as_deref(), Some("Moto Sud"));
+        update(&mut t.conn, owner, id, &PartInput { supplier: Some("".into()), ..input("R1", "P") }).unwrap();
+        assert_eq!(name(&t), None);
+
+        // Un achat fixe le fournisseur de la pièce.
+        let supplier_id = t.count("SELECT id FROM suppliers");
+        purchases::create(
+            &mut t.conn,
+            owner,
+            &PurchaseInput {
+                supplier_id,
+                date: None,
+                items: vec![PurchaseItemInput { part_id: id, quantity: 1, unit_purchase_price: 5 }],
+                update_part_prices: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(name(&t).as_deref(), Some("Moto Sud"));
+
+        // Un vendeur ne voit pas le fournisseur et ne peut pas chercher par son nom.
+        let seller = Some(t.add_user("vendeur", "Vendeur"));
+        assert_eq!(get(&t.conn, seller, id).unwrap().supplier_name, None);
+        let by_supplier = PartQuery { search: Some("sud".into()), ..Default::default() };
+        assert_eq!(search(&t.conn, owner, &by_supplier).unwrap().total, 1);
+        assert_eq!(search(&t.conn, seller, &by_supplier).unwrap().total, 0);
+    }
 
     fn input(reference: &str, name: &str) -> PartInput {
         PartInput { reference: reference.into(), name: name.into(), ..Default::default() }

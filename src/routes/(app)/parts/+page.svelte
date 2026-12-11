@@ -19,6 +19,7 @@
     type StockState,
     type VatOption
   } from '#lib/api/catalog.ts';
+  import { listSuppliers } from '#lib/api/purchases.ts';
   import CatalogSelect from '#lib/components/CatalogSelect.svelte';
   import LabelPrinter from '#lib/components/LabelPrinter.svelte';
   import Modal from '#lib/components/Modal.svelte';
@@ -41,10 +42,13 @@
   let brands = $state<CatalogEntry[]>([]);
   let motoBrands = $state<CatalogEntry[]>([]);
   let vatOptions = $state<VatOption[]>([]);
+  let supplierNames = $state<string[]>([]);
   let error = $state('');
   let notice = $state('');
 
   const canEdit = $derived(can($session, 'parts.edit'));
+  const canManageSuppliers = $derived(can($session, 'suppliers.manage'));
+  const canSeeSuppliers = $derived(canManageSuppliers || can($session, 'purchases.manage'));
   const canDelete = $derived(can($session, 'parts.delete'));
   const canSeePurchase = $derived(can($session, 'prices.purchase.view'));
   const canEditSell = $derived(can($session, 'prices.sell.edit'));
@@ -76,6 +80,9 @@
         listCatalogEntries('moto_brand'),
         listVatOptions()
       ]);
+      if (canSeeSuppliers) {
+        supplierNames = [...new Set((await listSuppliers()).map((s) => s.name))];
+      }
     } catch (e) {
       error = errorMessage(e);
     }
@@ -119,6 +126,7 @@
     brand: '',
     category: '',
     motoBrand: '',
+    supplier: '',
     compatibleModels: '',
     purchasePrice: '',
     sellPrice: '',
@@ -139,6 +147,7 @@
         brand: '',
         category: '',
         motoBrand: '',
+        supplier: '',
         compatibleModels: '',
         purchasePrice: '',
         sellPrice: '',
@@ -155,6 +164,7 @@
         brand: part.brandName ?? '',
         category: part.categoryName ?? '',
         motoBrand: part.motoBrandName ?? '',
+        supplier: part.supplierName ?? '',
         compatibleModels: part.compatibleModels ?? '',
         purchasePrice: part.purchasePrice === null ? '' : amountToInput(part.purchasePrice, decimals),
         sellPrice: amountToInput(part.sellPrice, decimals),
@@ -226,6 +236,7 @@
         brand: form.brand.trim() || null,
         category: form.category.trim() || null,
         motoBrand: form.motoBrand.trim() || null,
+        supplier: canSeeSuppliers ? form.supplier.trim() : null,
         compatibleModels: form.compatibleModels.trim() || null,
         purchasePrice: canSeePurchase ? optionalAmount(form.purchasePrice, "Prix d'achat") : null,
         sellPrice: canEditSell ? optionalAmount(form.sellPrice, 'Prix de vente') : null,
@@ -436,7 +447,7 @@
           <td>
             <div class="font-medium text-slate-900">{part.name}</div>
             <div class="text-xs text-slate-500">
-              {[part.brandName, part.motoBrandName, part.compatibleModels, part.location ? `Emplacement ${part.location}` : null]
+              {[part.brandName, part.motoBrandName, part.compatibleModels, part.location ? `Emplacement ${part.location}` : null, part.supplierName ? `Fournisseur : ${part.supplierName}` : null]
                 .filter(Boolean)
                 .join(' · ')}
             </div>
@@ -514,6 +525,18 @@
           <label class="label" for="p-models">Modèles compatibles (facultatif)</label>
           <input id="p-models" class="input" type="text" placeholder="YBR 125, CG 125" bind:value={form.compatibleModels} />
         </div>
+        {#if canSeeSuppliers}
+          <div class="col-span-2">
+            <CatalogSelect
+              id="p-supplier"
+              label="Fournisseur (facultatif)"
+              emptyLabel="Aucun fournisseur"
+              newLabel={canManageSuppliers ? 'Nouveau fournisseur' : undefined}
+              options={form.supplier && editing !== 'new' && editing.supplierName === form.supplier && !supplierNames.includes(form.supplier) ? [form.supplier, ...supplierNames] : supplierNames}
+              bind:value={form.supplier}
+            />
+          </div>
+        {/if}
         {#if canSeePurchase}
           <div>
             <label class="label" for="p-purchase">Prix d'achat HT ({$settings?.currencySymbol})</label>
