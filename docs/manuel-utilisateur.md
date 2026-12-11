@@ -80,7 +80,8 @@ ou un ajustement.
    découper ; A4 ou autre format choisi dans la fenêtre d'impression) ou imprimante à étiquettes.
 3. Indiquez le nombre d'étiquettes par pièce (**Selon le stock** en met une par unité), puis **Imprimer**.
 
-Chaque étiquette porte le nom, la marque, la référence et le prix de vente. Avec une imprimante à
+Chaque étiquette porte le nom, la marque, la référence, les initiales du fournisseur (si la pièce en
+a un) et le prix de vente. Avec une imprimante à
 étiquettes, réglez dans Windows la même taille de papier que celle choisie ici.
 
 ### Importer un catalogue

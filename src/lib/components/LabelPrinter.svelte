@@ -70,6 +70,15 @@
     return formatMoney(part.sellPrice, $settings);
   }
 
+  /** Initiales du fournisseur : « Ali Ben Salah » donne « AB ». */
+  function initials(part: Part): string {
+    const words = (part.supplierName ?? '').match(/[\p{L}\p{N}]+/gu) ?? [];
+    return words
+      .slice(0, 2)
+      .map((word) => [...word][0].toLocaleUpperCase('fr'))
+      .join('');
+  }
+
   /** Taille de police qui fait tenir le texte sur une ligne. */
   const fit = (text: string, max: number, room: number, ratio: number) =>
     Math.min(max, room / (Math.max(1, text.length) * ratio));
@@ -100,12 +109,15 @@
   {@const unit = Math.min(size.height / 20, size.width / 35) * zoom}
   {@const room = w - 3 * unit}
   {@const cost = price(part)}
+  {@const mark = initials(part)}
   <div class="label-box" style="width:{w}mm; height:{h}mm; padding:{1.4 * unit}mm;">
     <div class="label-name" style="font-size:{2.4 * unit}mm;">{part.name}</div>
     {#if part.brandName}
       <div class="label-line" style="font-size:{2.3 * unit}mm;">{part.brandName}</div>
     {/if}
-    <div class="label-line label-ref" style="font-size:{fit(part.reference, 2.3 * unit, room, 0.62)}mm;">{part.reference}</div>
+    <div class="label-line label-ref" style="font-size:{fit(mark ? `${part.reference}   ${mark}` : part.reference, 2.3 * unit, room, 0.62)}mm;">
+      <span>{part.reference}</span>{#if mark}<span class="label-mark">{mark}</span>{/if}
+    </div>
     <div class="label-price" style="font-size:{fit(cost, 4.4 * unit, room, 0.6)}mm;">{cost}</div>
   </div>
 {/snippet}
@@ -224,6 +236,11 @@
 
   .label-ref {
     font-family: Consolas, monospace;
+  }
+
+  .label-mark {
+    margin-left: 1em;
+    font-weight: 700;
   }
 
   .label-price {
